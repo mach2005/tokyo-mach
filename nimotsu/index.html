@@ -35,7 +35,7 @@ main{max-width:640px;margin:0 auto;padding:0 0 24px}
 .stat.b{background:color-mix(in srgb,var(--blue) 14%,transparent);color:var(--blue)}
 .stat.ok{background:color-mix(in srgb,#1e8e3e 14%,transparent);color:light-dark(#1e8e3e,#4cd27a)}
 .tbl{margin:12px 12px 0;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
-.row{display:grid;grid-template-columns:50px minmax(0,1fr) 76px 64px;align-items:center;gap:3px;padding:2px 6px 2px 8px;border-top:1px solid var(--line)}
+.row{display:grid;grid-template-columns:42px 44px minmax(0,1fr) 72px 60px;align-items:center;gap:3px;padding:2px 6px 2px 8px;border-top:1px solid var(--line)}
 .tbl .row:not(.th):nth-child(odd){background:color-mix(in srgb,var(--soft) 45%,transparent)}
 .row:first-child{border-top:0}
 .row.th{min-height:0;padding-block:6px;line-height:1.2;background:var(--soft);font-size:.75rem;color:var(--sub);font-weight:700}
@@ -44,6 +44,8 @@ main{max-width:640px;margin:0 auto;padding:0 0 24px}
 .nm small.note{display:block;margin:0;white-space:normal;font-size:.72rem;line-height:1.3}
 .tbl .cat{padding:3px 10px;background:var(--soft);border-top:1px solid var(--line);font-size:.75rem;font-weight:700;color:var(--sub)}
 .gn{font-size:.72rem;line-height:1.2;color:var(--sub);font-weight:700;overflow-wrap:anywhere}
+.pl{font-size:.68rem;line-height:1.2;font-weight:700;overflow-wrap:anywhere}
+.pl:not(:empty){color:var(--blue)}
 .nm .hand{display:block;font-size:.72rem;color:var(--blue);font-weight:700}
 .arw{color:var(--sub);text-align:center;font-size:.8rem}
 .row select{width:100%;min-height:32px;border-radius:6px;border:1px solid var(--line);background:var(--soft);padding:2px 6px;line-height:1.2;font-size:16px;font-weight:700;appearance:none;-webkit-appearance:none;text-overflow:ellipsis;cursor:pointer}
@@ -304,7 +306,7 @@ function render() {
   if (status === 'slow') h += '<div class="notice">共有データにまだつながりません。通信を確かめてください。</div>';
   if (status === 'off') h += '<div class="notice">共有データを使えません。パスワードを入れて開き直してください。</div>';
   if (db && !canWrite) h += '<div class="notice" style="border-left-color:var(--blue)">閲覧のみです。変更するには、持ち主に「参加者」以上にしてもらってください。</div>';
-  h += `<div class="tbl"><div class="row th"><span>ジャンル</span><span>道具</span><span>持ち主</span><span><button class="sort${sortByDate ? ' on' : ''}" data-act="sort" aria-pressed="${sortByDate}" title="日付の早い順に並べる">次の試合${sortByDate ? '▲' : '⇅'}</button></span></div>`;
+  h += `<div class="tbl"><div class="row th"><span>ジャンル</span><span>使う場所</span><span>道具</span><span>持ち主</span><span><button class="sort${sortByDate ? ' on' : ''}" data-act="sort" aria-pressed="${sortByDate}" title="日付の早い順に並べる">次の試合${sortByDate ? '▲' : '⇅'}</button></span></div>`;
   const cats = [...new Set(S.items.map(catOf))];
   h += S.items.length ? (sortByDate ? sorted().map(i => rowHtml(i, w)).join('') : cats.map(c => S.items.filter(i => catOf(i) === c).map(i => rowHtml(i, w)).join('')).join('')) : `<div class="empty">${S.ready.items ? 'まだ道具がありません。下の「編集」から追加' : '読み込み中…'}</div>`;
   h += '</div>';
@@ -341,7 +343,7 @@ function rowHtml(i, w) {
   const hand = '';
   const gt = gdText(i.useDate);
   const gd = `<button class="gd${gt ? '' : ' none'}" data-act="useDate" data-id="${esc(i.id)}" aria-label="${esc(i.name)} を持っていく試合：${gt || '未定'}" title="${esc(gameLabel(i.useDate))}"${dis}>${gt || '未定'}</button>`;
-  return `<div class="row"><span class="gn">${esc(catOf(i))}</span><div class="nm">${esc(i.name)}${qtyText(i) ? `<small>${esc(qtyText(i))}</small>` : ''}${i.note ? `<small class="note">${esc(i.note)}</small>` : ''}${w && editOpen ? `<button class="edit" data-act="editItem" data-id="${esc(i.id)}" aria-label="${esc(i.name)} を編集">✎</button>` : ''}${hand}</div>${nowSel}${gd}</div>`;
+  return `<div class="row"><span class="gn">${esc(catOf(i))}</span><span class="pl">${esc(i.place)}</span><div class="nm">${esc(i.name)}${qtyText(i) ? `<small>${esc(qtyText(i))}</small>` : ''}${i.note ? `<small class="note">${esc(i.note)}</small>` : ''}${w && editOpen ? `<button class="edit" data-act="editItem" data-id="${esc(i.id)}" aria-label="${esc(i.name)} を編集">✎</button>` : ''}${hand}</div>${nowSel}${gd}</div>`;
 }
 
 /* ---------- ダイアログ ---------- */
@@ -384,18 +386,20 @@ const openGamePick = () => { if (db && canWrite) pickGame('試合', gameIso(), v
 const saveUse = (it, v) => run(async () => { await db.doc('items/' + it.id).update({ useDate: v }); await addLog(`${it.name}：次の試合 ${gdText(v) || '未定'}`); });
 function itemForm(it) {
   const isNew = !it, cats = [...new Set(S.items.map(catOf))];
+  const places = [...new Set([...S.items.map(i => i.place).filter(Boolean), 'エスコン', '仙台', '福岡', '関東'])];
   open(`<h2>${isNew ? '道具を追加' : '道具を編集'}</h2><form id="f">
     <div class="f"><label for="i-n">道具の名前</label><input id="i-n" name="nm" value="${esc(it ? it.name : '')}" required></div>
     <div class="row2"><div class="f"><label for="i-c">分類</label><input id="i-c" name="cat" list="i-cl" value="${esc(it ? it.cat : '')}" placeholder="例：太鼓"><datalist id="i-cl">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist></div>
     <div class="row2"><div class="f"><label for="i-q">数</label><input id="i-q" name="qty" type="number" min="1" inputmode="numeric" value="${esc(it ? num(it.qty) || 1 : 1)}"></div>
     <div class="f"><label for="i-u">単位</label><input id="i-u" name="unit" value="${esc(it ? it.unit : '')}" placeholder="本"></div></div></div>
+    <div class="f"><label for="i-p">使う場所</label><input id="i-p" name="place" list="i-pl" value="${esc(it ? it.place : '')}" placeholder="例：仙台・エスコン（空欄＝どこでも）"><datalist id="i-pl">${places.map(c => `<option value="${esc(c)}">`).join('')}</datalist></div>
     <div class="f"><label for="i-o">備考</label><input id="i-o" name="note" value="${esc(it ? it.note : '')}"></div>
     <div class="mact">${isNew ? '' : '<button type="button" class="btn b-r" id="del">削除</button>'}<button type="button" class="btn b-g" data-close>やめる</button><button class="btn b-y">保存</button></div></form>`);
   const f = $('f');
-  f.onsubmit = e => { e.preventDefault(); const name = f.nm.value.trim(), qty = Math.max(1, parseInt(f.qty.value, 10) || 1), unit = f.unit.value.trim(), cat = f.cat.value.trim(), note = f.note.value.trim(); if (!name) return; close();
+  f.onsubmit = e => { e.preventDefault(); const name = f.nm.value.trim(), qty = Math.max(1, parseInt(f.qty.value, 10) || 1), unit = f.unit.value.trim(), cat = f.cat.value.trim(), place = f.place.value.trim(), note = f.note.value.trim(); if (!name) return; close();
     run(async () => {
-      if (isNew) { await db.collection('items').doc().set({ name, qty, unit, cat, note, holder: '', location: '', next: '', useDate: '', brought: false, status: 'good', created: Date.now() }); await addLog(`道具「${name}」を追加`); }
-      else { await db.doc('items/' + it.id).update({ name, qty, unit, cat, note }); await addLog(`道具「${name}」を編集`); }
+      if (isNew) { await db.collection('items').doc().set({ name, qty, unit, cat, place, note, holder: '', location: '', next: '', useDate: '', brought: false, status: 'good', created: Date.now() }); await addLog(`道具「${name}」を追加`); }
+      else { await db.doc('items/' + it.id).update({ name, qty, unit, cat, place, note }); await addLog(`道具「${name}」を編集`); }
     }, '保存しました'); };
   if ($('del')) $('del').onclick = async () => { if (!(await ask(`「${it.name}」を削除しますか？`, '', '削除する', true))) return;
     run(async () => { await db.doc('items/' + it.id).delete(); await addLog(`道具「${it.name}」を削除`); }, '削除しました'); };
@@ -482,7 +486,7 @@ async function connect() {
   const settle = (k, snap) => { S.ready[k] = true; if (!snap.metadata.fromCache && Object.values(S.ready).every(Boolean)) { clearTimeout(slow); status = 'ok'; } render(); };
   const fail = () => { clearTimeout(slow); status = 'slow'; render(); };
   db.collection('items').onSnapshot(s => {
-    S.items = s.docs.map(d => { const x = d.data() || {}; return { id: d.id, name: str(x.name), qty: num(x.qty), unit: str(x.unit), cat: str(x.cat), note: str(x.note), holder: str(x.holder), location: str(x.location), next: str(x.next), useDate: /^\d{4}-\d{2}-\d{2}$/.test(str(x.useDate)) ? x.useDate : '', brought: x.brought === true, created: num(x.created) }; }).sort((a, b) => a.created - b.created);
+    S.items = s.docs.map(d => { const x = d.data() || {}; return { id: d.id, name: str(x.name), qty: num(x.qty), unit: str(x.unit), cat: str(x.cat), place: str(x.place), note: str(x.note), holder: str(x.holder), location: str(x.location), next: str(x.next), useDate: /^\d{4}-\d{2}-\d{2}$/.test(str(x.useDate)) ? x.useDate : '', brought: x.brought === true, created: num(x.created) }; }).sort((a, b) => a.created - b.created);
     settle('items', s);
   }, fail);
   db.doc('config/main').onSnapshot(s => { const d = s.data() || {}; S.members = clean(d.members); S.locations = clean(d.locations); settle('config', s); }, fail);
