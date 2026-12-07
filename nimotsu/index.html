@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>応援団の荷物管理</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 遠征前にパッと開いて、道具の行き先が一目で分かる道具係の一覧表
+   IDEA: 倉庫の壁に貼る「次の試合の荷物割り当て表」
+   PICTURE: 表そのものが主役。1行＝1道具、今 → 次の試合
+   COLOUR and TYPE: 団の色の黄 #ffcc00 と黒。Noto Sans JP 900/700/400
+   LAYOUT: 次の試合の帯 → 件数 → 表 → 人ごとのまとめ → ボタン。1画面に収める */
+:root{color-scheme:light dark;
+  --bg:light-dark(#f6f6f4,#121212);--card:light-dark(#fff,#1d1d1d);--ink:light-dark(#111,#f2f2f2);
+  --sub:light-dark(#666,#a5a5a5);--line:light-dark(#e6e6e6,#333);--soft:light-dark(#f2f2f0,#262626);
+  --y:#ffcc00;--red:light-dark(#d92d20,#ff6b5e);--blue:light-dark(#0a66d6,#5aa2ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Noto Sans JP',sans-serif;overflow-x:clip}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--y);outline-offset:2px}
+main{max-width:640px;margin:0 auto;padding:0 0 24px}
+.game{background:#111;color:#fff;padding:6px 10px 6px 14px;border-bottom:3px solid var(--y);display:flex;align-items:center;gap:10px}
+.game > div:first-child{display:flex;align-items:baseline;gap:8px;min-width:0}
+.game .lbl{font-size:.75rem;color:var(--y);font-weight:700;flex:none}
+.game .what{font-size:1rem;font-weight:900;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.game button{margin-left:auto;flex:none;background:var(--y);color:#111;border:0;border-radius:999px;padding:4px 12px;font-weight:700;font-size:.8rem;min-height:30px;cursor:pointer}
+.notice{margin:10px 12px 0;background:var(--card);border:1px solid var(--line);border-left:5px solid var(--red);border-radius:8px;padding:8px 12px;font-size:.85rem}
+.stats{display:flex;gap:8px;padding:12px 12px 0;flex-wrap:wrap}
+.stat{border-radius:999px;padding:4px 12px;font-size:.85rem;font-weight:700;background:var(--soft)}
+.stat.r{background:color-mix(in srgb,var(--red) 14%,transparent);color:var(--red)}
+.stat.b{background:color-mix(in srgb,var(--blue) 14%,transparent);color:var(--blue)}
+.stat.ok{background:color-mix(in srgb,#1e8e3e 14%,transparent);color:light-dark(#1e8e3e,#4cd27a)}
+.tbl{margin:12px 12px 0;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 76px 64px;align-items:center;gap:3px;padding:2px 6px 2px 10px;border-top:1px solid var(--line)}
+.tbl .row:not(.th):nth-child(odd){background:color-mix(in srgb,var(--soft) 45%,transparent)}
+.row:first-child{border-top:0}
+.row.th{min-height:0;padding-block:6px;line-height:1.2;background:var(--soft);font-size:.75rem;color:var(--sub);font-weight:700}
+.nm{font-weight:700;font-size:.95rem;line-height:1.25;overflow-wrap:anywhere}
+.nm small{font-weight:400;color:var(--sub);margin-left:4px;white-space:nowrap}
+.nm small.note{display:block;margin:0;white-space:normal;font-size:.72rem;line-height:1.3}
+.tbl .cat{padding:3px 10px;background:var(--soft);border-top:1px solid var(--line);font-size:.75rem;font-weight:700;color:var(--sub)}
+.nm .hand{display:block;font-size:.72rem;color:var(--blue);font-weight:700}
+.arw{color:var(--sub);text-align:center;font-size:.8rem}
+.row select{width:100%;min-height:32px;border-radius:6px;border:1px solid var(--line);background:var(--soft);padding:2px 6px;line-height:1.2;font-size:16px;font-weight:700;appearance:none;-webkit-appearance:none;text-overflow:ellipsis;cursor:pointer}
+.row select.nx{color:var(--sub);font-weight:400}
+.row select.nx.chg{background:var(--y);border-color:var(--y);color:#111;font-weight:700}
+.gd{display:flex;align-items:center;justify-content:center;width:100%;min-height:32px;border-radius:6px;border:1px solid var(--line);background:var(--soft);font-size:.85rem;font-weight:700;padding:0 2px;color:var(--ink);white-space:nowrap}
+.gd:not(:disabled){cursor:pointer}
+.plist{position:relative;max-height:60vh;overflow-y:auto;margin:0 -16px;border-block:1px solid var(--line)}
+.plist .pm{position:sticky;top:0;z-index:1;background:var(--soft);font-size:.78rem;font-weight:700;color:var(--sub);padding:4px 16px}
+.plist button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:transparent;padding:12px 16px;font-size:1rem;cursor:pointer;color:var(--ink)}
+.plist button.sel{background:var(--y);color:#111;font-weight:700}
+.plist button.ex{color:var(--sub)}
+.game .what.tap{cursor:pointer}
+.gd.none{background:transparent;border-style:dashed;color:var(--sub);font-weight:400}
+.th .sort{border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer;text-align:left}
+.th .sort.on{color:var(--ink)}
+.stat.y{background:color-mix(in srgb,var(--y) 35%,transparent)}
+.row select.nx.un{background:transparent;border:2px dashed var(--red);color:var(--red)}
+.row select.nx.skip{background:var(--soft);border-color:var(--line);color:var(--sub);font-weight:400}
+.row select.nx.mv{box-shadow:inset 0 0 0 2px var(--blue)}
+.row select:disabled{opacity:1;cursor:default}
+.row .edit{border:0;background:none;color:var(--sub);font-size:1rem;padding:0;width:26px;height:26px;cursor:pointer;vertical-align:middle}
+h2{font-size:1rem;margin:18px 12px 6px;font-weight:900}
+.who{margin:0 12px;background:var(--card);border:1px solid var(--line);border-radius:12px}
+.who div{padding:5px 12px;border-top:1px solid var(--line);font-size:.92rem;display:grid;grid-template-columns:6.5em minmax(0,1fr);gap:8px}
+.who div:first-child{border-top:0}
+.who b{overflow-wrap:anywhere}.who span{color:var(--sub)}
+.empty{padding:24px;text-align:center;color:var(--sub);font-size:.9rem}
+.btns{display:flex;gap:8px;margin:16px 12px 0;flex-wrap:wrap}
+.btns .btn{min-width:0;white-space:normal;line-height:1.25}
+.recs{margin:0 12px;display:grid;gap:8px}
+.recs .rec{margin:0;padding:0;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.rec summary{padding:10px 12px;cursor:pointer;font-size:.9rem;font-weight:700;list-style-position:inside}
+.rec summary small{display:block;font-weight:400;color:var(--sub);font-size:.8rem}
+.rec .who{margin:0;border:0;border-top:1px solid var(--line);border-radius:0}
+.btn{flex:1;border:0;border-radius:10px;padding:12px 10px;font-weight:700;cursor:pointer;min-height:48px;white-space:nowrap}
+.b-y{background:var(--y);color:#111}.b-k{background:var(--ink);color:var(--bg)}
+.b-g{background:var(--soft);border:1px solid var(--line)}.b-line{background:#06c755;color:#fff}
+.modal textarea{width:100%;min-height:9em;font:inherit;font-size:16px;line-height:1.5;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--soft);resize:vertical}.b-r{background:transparent;color:var(--red);border:1px solid var(--red)}
+details{margin:16px 12px 0;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:0 12px}
+summary{padding:12px 0;font-weight:700;cursor:pointer}
+.sec{padding:4px 0 14px}.sec h3{font-size:.9rem;margin:6px 0 8px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.chip{background:var(--soft);border:1px solid var(--line);border-radius:999px;padding:2px 2px 2px 12px;display:inline-flex;align-items:center;font-size:.88rem}
+.chip button{border:0;background:none;color:var(--sub);width:32px;height:32px;cursor:pointer}
+.add{display:flex;gap:8px}.add input{flex:1}
+input{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);font-size:16px;min-height:44px}
+.f select{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);font-size:16px;min-height:44px}
+.mbg{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:50;display:none;align-items:flex-end;justify-content:center}
+.mbg.open{display:flex}
+.modal{background:var(--card);width:100%;max-width:520px;max-height:90vh;overflow-y:auto;border-radius:16px 16px 0 0;padding:18px 16px 22px}
+@media(min-width:600px){.mbg{align-items:center}.modal{border-radius:16px}}
+.modal h2{margin:0 0 12px;font-size:1.1rem}
+.modal p{margin:0 0 12px;font-size:.88rem;color:var(--sub)}
+.f{margin-bottom:12px}.f label{display:block;font-size:.82rem;font-weight:700;margin-bottom:4px}
+.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.mact{display:flex;gap:8px;margin-top:14px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#111;color:#fff;padding:10px 18px;border-radius:999px;font-size:.88rem;opacity:0;pointer-events:none;transition:opacity .25s;z-index:60;max-width:90vw;text-align:center}
+.toast.show{opacity:1}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+@media(max-width:380px){.row{padding-left:10px}}
+</style>
+</head>
+<body>
+<main>
+  <div class="game"><div><div class="lbl">試合</div><div class="what" id="gameText">読み込み中…</div></div><button type="button" id="gameBtn" hidden>変更</button></div>
+  <div id="view"></div>
+</main>
+<div class="mbg" id="mbg"><div class="modal" id="modal" role="dialog" aria-modal="true"></div></div>
+<div class="toast" id="toast" role="status"></div>
+
+<!-- ここから：GitHub 版だけに入れる部分（パスワードの入口と、保存先＝Apps Script へのつなぎ） -->
+<style>
+#gate{position:fixed;inset:0;z-index:100;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:24px}
+#gate[hidden]{display:none}
+#gate form{width:100%;max-width:340px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px 18px}
+#gate h1{margin:0 0 4px;font-size:1.15rem}
+#gate p{margin:0 0 14px;font-size:.85rem;color:var(--sub)}
+#gate .err{color:var(--red);font-weight:700;min-height:1.2em;margin:8px 0 0}
+#gate .btn{width:100%;margin-top:12px}
+</style>
+<div id="gate" hidden><form id="gateForm" autocomplete="on">
+  <h1>東京真隼 荷物管理</h1>
+  <p>パスワードを入れてください。次からはこの端末で自動で開きます。</p>
+  <input id="gatePw" type="password" name="password" autocomplete="current-password" aria-label="パスワード" required>
+  <div class="err" id="gateErr" role="alert"></div>
+  <button class="btn b-y" id="gateBtn">開く</button>
+</form></div>
+<script>
+(function () {
+  'use strict';
+  const API = 'https://script.google.com/macros/s/AKfycbyc6wboqDvQpI959V32hvKz_jQkQ2tNwzZ1vvGzNAhljdAkKb21UGNIc4ArbstktU4/exec';
+  const KEY = 'tokyo-mach-nimotsu-pw';
+  let pw = '';
+  try { pw = localStorage.getItem(KEY) || ''; } catch (e) {}
+  const docs = {};
+  let ver = -1, loaded = false;
+  const subs = new Set();
+  const clone = v => v === undefined ? undefined : JSON.parse(JSON.stringify(v));
+  const notify = () => subs.forEach(f => { try { f(); } catch (e) {} });
+
+  async function call(body) {
+    const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ pw }, body)) });
+    const j = await r.json();
+    if (!j.ok) { const e = new Error(j.error || 'error'); e.code = j.error === 'password' ? 'password' : 'server'; throw e; }
+    return j;
+  }
+  async function load() {
+    const j = await call({ op: 'load' });
+    Object.keys(docs).forEach(k => delete docs[k]);
+    Object.assign(docs, j.docs || {});
+    ver = j.ver; loaded = true; notify();
+  }
+  // ほかの人の変更：15秒ごとと、画面に戻ったときに確かめる
+  async function check() {
+    if (!loaded || document.hidden) return;
+    try { const j = await call({ op: 'ver' }); if (j.ver !== ver) await load(); }
+    catch (e) { if (e.code === 'password') showGate('パスワードが変わりました。入れ直してください'); }
+  }
+  setInterval(check, 15000);
+  document.addEventListener('visibilitychange', check);
+
+  // 書き込みは順番に送る。手元は先に変えて、失敗したら読み直す
+  let chain = Promise.resolve();
+  function write(ops) {
+    ops = ops.filter(o => !/^log\//.test(o.path));
+    if (!ops.length) return Promise.resolve();
+    for (const o of ops) {
+      if (o.op === 'update' && !docs[o.path]) { const e = new Error('not_found'); e.code = 'not_found'; return Promise.reject(e); }
+    }
+    for (const o of ops) {
+      if (o.op === 'delete') delete docs[o.path];
+      else docs[o.path] = o.op === 'set' ? clone(o.data) : Object.assign({}, docs[o.path], clone(o.data));
+    }
+    notify();
+    const p = chain.then(async () => {
+      const before = ver;
+      const j = await call({ op: 'write', ops });
+      if (j.ver !== before + 1) await load(); else ver = j.ver;
+    });
+    chain = p.catch(() => {});
+    return p.catch(async e => { ver = -1; try { await load(); } catch (x) {} if (e.code === 'password') showGate('パスワードを入れ直してください'); throw e; });
+  }
+
+  const snap = path => ({ id: path.split('/').pop(), exists: path in docs, data: () => clone(docs[path]), metadata: { fromCache: false, hasPendingWrites: false } });
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  function onSnap(run) { subs.add(run); if (loaded) setTimeout(run, 0); return () => subs.delete(run); }
+  function doc(path) {
+    return {
+      id: path.split('/').pop(), path,
+      async get() { return snap(path); },
+      set: d => write([{ op: 'set', path, data: d }]),
+      update: d => write([{ op: 'update', path, data: d }]),
+      delete: () => write([{ op: 'delete', path }]),
+      onSnapshot: cb => onSnap(() => cb(snap(path)))
+    };
+  }
+  function collection(name, q) {
+    q = q || {};
+    return {
+      orderBy: (f, d) => collection(name, Object.assign({}, q, { o: [f, d] })),
+      limit: n => collection(name, Object.assign({}, q, { l: n })),
+      where: () => collection(name, q),
+      doc: id => doc(name + '/' + (id || newId())),
+      async add(d) { const r = doc(name + '/' + newId()); await r.set(d); return r; },
+      onSnapshot: cb => onSnap(() => {
+        let list = Object.keys(docs).filter(k => k.startsWith(name + '/') && k.split('/').length === 2).map(snap);
+        if (q.o) { const [f, d] = q.o; list.sort((a, b) => ((a.data()[f] || 0) - (b.data()[f] || 0)) * (d === 'desc' ? -1 : 1)); }
+        if (q.l) list = list.slice(0, q.l);
+        cb({ docs: list, size: list.length, empty: !list.length, docChanges: () => [], metadata: { fromCache: false, hasPendingWrites: false } });
+      })
+    };
+  }
+  const db = Object.freeze({ collection, doc });
+
+  // パスワードの入口
+  let resolveReady;
+  const ready = new Promise(r => { resolveReady = r; });
+  const gate = document.getElementById('gate'), form = document.getElementById('gateForm'), inp = document.getElementById('gatePw'), err = document.getElementById('gateErr'), btn = document.getElementById('gateBtn');
+  function showGate(msg) { gate.hidden = false; err.textContent = msg || ''; btn.disabled = false; btn.textContent = '開く'; setTimeout(() => inp.focus(), 50); }
+  async function tryOpen(p, fromForm) {
+    pw = p; btn.disabled = true; btn.textContent = '確かめています…';
+    try {
+      await load();
+      try { localStorage.setItem(KEY, pw); } catch (e) {}
+      gate.hidden = true; resolveReady();
+    } catch (e) {
+      if (e.code === 'password') { try { localStorage.removeItem(KEY); } catch (x) {} showGate(fromForm ? 'パスワードが違います' : ''); }
+      else showGate('つながりませんでした。通信を確かめて、もう一度押してください');
+    }
+  }
+  form.addEventListener('submit', e => { e.preventDefault(); const p = inp.value.trim(); if (p) tryOpen(p, true); });
+  if (pw) tryOpen(pw, false); else showGate('');
+
+  window.claude = Object.freeze({
+    use: async name => {
+      await ready;
+      if (name === 'db') return db;
+      if (name === 'user') return { can: async () => true };
+      return null;
+    }
+  });
+})();
+</script>
+<!-- ここまで：GitHub 版だけに入れる部分 -->
+<script>
+{
+'use strict';
+const S = { items: [], members: [], locations: [], game: {}, records: [], ready: { items: false, config: false, game: false } };
+let db = null, canWrite = true, status = 'loading';
+const $ = id => document.getElementById(id);
+const view = $('view'), modal = $('modal'), mbg = $('mbg');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const num = v => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
+const str = v => typeof v === 'string' ? v : '';
+const nowOf = i => i.holder ? i.holder : (i.location || '未設定');
+const nowKey = i => i.holder ? 'm:' + i.holder : (i.location ? 'l:' + i.location : '');
+let editOpen = false;
+let recOpen = '';  // 開いている記録
+/* 2027年 ソフトバンクの公式戦（NPB 2026-11 発表。[月日, H=主催/V=ビジター, 相手, 球場（地方球場などのときだけ）]） */
+const SCHED = [["0326","H","楽天",""],["0327","H","楽天",""],["0328","H","楽天",""],["0330","V","オリックス",""],["0331","V","オリックス",""],["0401","V","オリックス",""],["0402","V","日本ハム",""],["0403","V","日本ハム",""],["0404","V","日本ハム",""],["0406","H","ロッテ",""],["0407","H","ロッテ",""],["0408","H","ロッテ",""],["0409","V","西武",""],["0410","V","西武",""],["0411","V","西武",""],["0413","H","オリックス",""],["0414","H","オリックス",""],["0415","H","オリックス","北九州"],["0416","H","日本ハム",""],["0417","H","日本ハム",""],["0418","H","日本ハム",""],["0420","V","ロッテ",""],["0421","V","ロッテ",""],["0422","V","ロッテ",""],["0423","V","楽天",""],["0424","V","楽天",""],["0425","V","楽天",""],["0427","H","西武",""],["0428","H","西武",""],["0429","H","西武",""],["0430","V","オリックス",""],["0501","V","オリックス",""],["0502","V","オリックス",""],["0503","H","ロッテ",""],["0504","H","ロッテ",""],["0505","H","ロッテ",""],["0507","H","楽天",""],["0508","H","楽天",""],["0509","H","楽天",""],["0511","V","日本ハム",""],["0512","V","日本ハム",""],["0513","V","日本ハム",""],["0515","H","西武",""],["0516","H","西武",""],["0518","V","ロッテ",""],["0519","V","ロッテ",""],["0520","V","ロッテ",""],["0522","H","オリックス","熊本"],["0523","H","オリックス","鹿児島"],["0525","H","日本ハム",""],["0526","H","日本ハム",""],["0528","V","楽天",""],["0529","V","楽天",""],["0530","V","楽天",""],["0601","H","中日",""],["0602","H","中日",""],["0603","H","中日",""],["0604","V","広島",""],["0605","V","広島",""],["0606","V","広島",""],["0608","H","巨人",""],["0609","H","巨人",""],["0610","H","巨人",""],["0611","H","DeNA",""],["0612","H","DeNA",""],["0613","H","DeNA",""],["0615","V","阪神",""],["0616","V","阪神",""],["0617","V","阪神",""],["0618","V","ヤクルト",""],["0619","V","ヤクルト",""],["0620","V","ヤクルト",""],["0625","V","西武",""],["0626","V","西武",""],["0627","V","西武",""],["0629","V","ロッテ",""],["0630","V","ロッテ",""],["0702","H","楽天",""],["0703","H","楽天",""],["0704","H","楽天",""],["0706","V","オリックス",""],["0707","V","オリックス",""],["0708","V","オリックス",""],["0709","H","日本ハム","京セラD大阪"],["0710","H","日本ハム",""],["0711","H","日本ハム",""],["0713","H","西武",""],["0714","H","西武",""],["0715","H","西武",""],["0717","V","楽天",""],["0718","V","楽天",""],["0719","V","楽天",""],["0724","H","ロッテ",""],["0725","H","ロッテ",""],["0727","H","オリックス",""],["0728","H","オリックス",""],["0730","V","日本ハム",""],["0731","V","日本ハム",""],["0801","V","日本ハム",""],["0803","V","西武",""],["0804","V","西武",""],["0805","V","西武",""],["0806","H","ロッテ",""],["0807","H","ロッテ",""],["0808","H","ロッテ",""],["0810","H","楽天",""],["0811","H","楽天",""],["0812","H","楽天",""],["0813","H","西武",""],["0814","H","西武",""],["0815","H","西武",""],["0817","V","日本ハム",""],["0818","V","日本ハム",""],["0819","V","日本ハム",""],["0821","H","オリックス",""],["0822","H","オリックス",""],["0824","V","楽天","山形市"],["0825","V","楽天",""],["0827","V","ロッテ",""],["0828","V","ロッテ",""],["0829","V","ロッテ",""],["0831","H","日本ハム","東京ドーム"],["0901","H","日本ハム",""],["0902","H","日本ハム",""],["0904","V","オリックス","ほっと神戸"],["0905","V","オリックス","ほっと神戸"],["0906","H","ロッテ",""],["0907","H","オリックス",""],["0908","H","オリックス",""],["0911","V","ロッテ",""],["0912","V","ロッテ",""],["0914","H","日本ハム",""],["0915","H","日本ハム",""],["0917","V","西武",""],["0918","V","西武",""],["0919","V","西武",""],["0920","V","西武",""],["0922","H","オリックス",""],["0923","H","オリックス",""],["0925","V","楽天",""],["0926","V","楽天",""],["0928","V","オリックス",""],["0929","H","西武",""]];
+const PARK = { H: 'みずほPayPay', オリックス: '京セラD', 日本ハム: 'エスコン', ロッテ: 'ZOZOマリン', 西武: 'ベルーナD', 楽天: '楽天モバイル', 広島: 'マツダ', 阪神: '甲子園', ヤクルト: '神宮' };
+const WD = '日月火水木金土';
+const gameOf = v => { const g = SCHED.find(x => '2027-' + x[0].slice(0, 2) + '-' + x[0].slice(2) === v); return g ? { vs: g[2], ha: g[1], park: g[3] || (g[1] === 'H' ? PARK.H : PARK[g[2]] || '') } : null; };
+const GAMES = SCHED.map(x => { const m = +x[0].slice(0, 2), d = +x[0].slice(2), v = '2027-' + x[0].slice(0, 2) + '-' + x[0].slice(2), g = gameOf(v);
+  return { v, m, label: `${m}/${d}(${WD[new Date(2027, m - 1, d).getDay()]}) ${g.ha === 'H' ? '' : '＠'}${g.park}` }; });
+const gameLabel = v => (GAMES.find(g => g.v === v) || {}).label || '';
+const todayIso = () => { const t = new Date(); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };
+// 今日から一番近い（今日以降で最初の）試合。シーズン後は最終戦
+const nearestGame = () => { const t = todayIso(); return (GAMES.find(g => g.v >= t) || GAMES[GAMES.length - 1]).v; };
+const qtyText = i => num(i.qty) > 1 ? '×' + num(i.qty) + i.unit : '';
+const catOf = i => i.cat || 'その他';
+let sortByDate = false; // 「次の試合」の見出しで切り替え（この端末だけ）
+const gdText = v => { const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(v); return m ? `${+m[1]}/${+m[2]}` : ''; };
+const sorted = () => sortByDate ? [...S.items].sort((a, b) => (a.useDate ? 0 : 1) - (b.useDate ? 0 : 1) || (a.useDate < b.useDate ? -1 : a.useDate > b.useDate ? 1 : 0) || a.created - b.created) : S.items;
+
+function toast(m) { const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2000); }
+async function run(fn, okMsg) {
+  if (!db || !canWrite) { toast('閲覧のみです'); return false; }
+  try { await fn(); if (okMsg) toast(okMsg); return true; }
+  catch (e) {
+    if (e && e.code === 'invalid_argument') { canWrite = false; render(); toast('書き込みの権限がありません'); }
+    else toast('保存できませんでした。少し待ってもう一度');
+    return false;
+  }
+}
+const addLog = text => db.collection('log').add({ at: Date.now(), who: '', text });
+
+/* ---------- 描画 ---------- */
+function render() {
+  const g = S.game;
+  const gi = gameIso();
+  $('gameText').textContent = !S.ready.game ? '読み込み中…' : gi ? (gameLabel(gi) || gdText(gi) + '（日程外）') : ([g.date, g.vs ? 'vs ' + g.vs : '', g.venue].filter(Boolean).join('　') || '未定');
+  $('gameText').classList.toggle('tap', !!(db && canWrite));
+  $('gameBtn').hidden = !(db && canWrite);
+  const w = db && canWrite;
+  let h = '';
+  if (status === 'slow') h += '<div class="notice">共有データにまだつながりません。通信を確かめてください。</div>';
+  if (status === 'off') h += '<div class="notice">共有データを使えません。パスワードを入れて開き直してください。</div>';
+  if (db && !canWrite) h += '<div class="notice" style="border-left-color:var(--blue)">閲覧のみです。変更するには、持ち主に「参加者」以上にしてもらってください。</div>';
+  h += `<div class="tbl"><div class="row th"><span>道具</span><span>持ち主</span><span><button class="sort${sortByDate ? ' on' : ''}" data-act="sort" aria-pressed="${sortByDate}" title="日付の早い順に並べる">次の試合${sortByDate ? '▲' : '⇅'}</button></span></div>`;
+  const cats = [...new Set(S.items.map(catOf))];
+  h += S.items.length ? (sortByDate ? sorted().map(i => rowHtml(i, w)).join('') : cats.map(c => `<div class="cat">${esc(c)}</div>` + S.items.filter(i => catOf(i) === c).map(i => rowHtml(i, w)).join('')).join('')) : `<div class="empty">${S.ready.items ? 'まだ道具がありません。下の「編集」から追加' : '読み込み中…'}</div>`;
+  h += '</div>';
+  // 持ち主ごと
+  const by = {};
+  S.items.forEach(i => { const k = nowOf(i); (by[k] = by[k] || []).push(i.name); });
+  const keys = [...S.members.filter(m => by[m]), ...Object.keys(by).filter(k => !S.members.includes(k))];
+  if (keys.length) h += `<h2>持ち主ごと</h2>${whoHtml(keys.map(k => [k, by[k]]))}`;
+  if (S.items.length) h += `<div class="btns"><button class="btn b-line" data-act="line">LINE用にコピー</button>${w ? '<button class="btn b-k" data-act="record">持ち主を記録</button>' : ''}</div>`;
+  // 記録（新しい順）
+  if (S.records.length) h += `<h2>記録</h2><div class="recs">${S.records.map(r => {
+    const b2 = {}; r.rows.forEach(x => { (b2[x.holder] = b2[x.holder] || []).push(x.name); });
+    const g = r.game ? (gameLabel(r.game) || gdText(r.game)) : '';
+    return `<details class="rec" data-rec="${esc(r.id)}"${recOpen === r.id ? ' open' : ''}><summary>${esc(fmtAt(r.at))}<small>${g ? '試合：' + esc(g) + '　' : ''}${r.rows.length}件</small></summary>${whoHtml(Object.keys(b2).map(k => [k, b2[k]]))}</details>`;
+  }).join('')}</div>`;
+  if (w) h += `<details id="ed"${editOpen ? ' open' : ''}><summary>編集（道具・メンバー）</summary>
+    <div class="sec"><h3>道具</h3><button class="btn b-y" data-act="addItem" style="width:100%">＋ 道具を追加</button><p style="font-size:.8rem;color:var(--sub);margin:6px 0 0">編集を開いている間、表の道具名の横に ✎ が出ます。名前・数の変更や削除ができます</p></div>
+    <div class="sec"><h3>メンバー</h3><div class="chips">${chips(S.members, 'members')}</div><form class="add" data-form="members"><input name="v" placeholder="名前を追加" required aria-label="名前"><button class="btn b-y" style="flex:none;padding:0 16px">追加</button></form></div>
+  </details>`;
+  view.innerHTML = h;
+  view.querySelectorAll('details.rec').forEach(d => d.addEventListener('toggle', () => { if (d.open) recOpen = d.dataset.rec; else if (recOpen === d.dataset.rec) recOpen = ''; }));
+  const ed = $('ed'); if (ed) ed.addEventListener('toggle', () => { if (editOpen !== ed.open) { editOpen = ed.open; render(); } });
+}
+const whoHtml = list => `<div class="who">${list.map(([k, names]) => `<div><b>${esc(k)}</b><span>${names.map(esc).join('・')}</span></div>`).join('')}</div>`;
+const fmtAt = t => { const d = new Date(t); return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}(${WD[d.getDay()]}) ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
+const chips = (arr, key) => arr.map((m, k) => `<span class="chip">${esc(m)}<button data-act="del" data-key="${key}" data-k="${k}" aria-label="${esc(m)}を削除">×</button></span>`).join('') || '<span style="color:var(--sub);font-size:.85rem">まだありません</span>';
+function rowHtml(i, w) {
+  const dis = w ? '' : ' disabled';
+  const nk = nowKey(i);
+  const nowSel = `<select data-now="${esc(i.id)}" aria-label="${esc(i.name)} の持ち主"${dis}>
+    ${nk ? '' : '<option value="" selected>未設定</option>'}
+    ${S.members.map(m => `<option value="m:${esc(m)}"${nk === 'm:' + m ? ' selected' : ''}>${esc(m)}</option>`).join('')}
+    ${nk && !S.members.includes(i.holder) && !S.locations.includes(i.holder ? '' : i.location) ? `<option value="${esc(nk)}" selected>${esc(nowOf(i))}</option>` : ''}</select>`;
+  const hand = '';
+  const gt = gdText(i.useDate);
+  const gd = `<button class="gd${gt ? '' : ' none'}" data-act="useDate" data-id="${esc(i.id)}" aria-label="${esc(i.name)} を持っていく試合：${gt || '未定'}" title="${esc(gameLabel(i.useDate))}"${dis}>${gt || '未定'}</button>`;
+  return `<div class="row"><div class="nm">${esc(i.name)}${qtyText(i) ? `<small>${esc(qtyText(i))}</small>` : ''}${i.note ? `<small class="note">${esc(i.note)}</small>` : ''}${w && editOpen ? `<button class="edit" data-act="editItem" data-id="${esc(i.id)}" aria-label="${esc(i.name)} を編集">✎</button>` : ''}${hand}</div>${nowSel}${gd}</div>`;
+}
+
+/* ---------- ダイアログ ---------- */
+const open = h => { modal.innerHTML = h; mbg.classList.add('open'); };
+const close = () => { mbg.classList.remove('open'); modal.innerHTML = ''; };
+mbg.addEventListener('click', e => { if (e.target === mbg || e.target.closest('[data-close]')) close(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && mbg.classList.contains('open')) close(); });
+function ask(title, body, okLabel, danger) {
+  return new Promise(res => {
+    open(`<h2>${esc(title)}</h2>${body ? `<p>${body}</p>` : ''}<div class="mact"><button class="btn b-g" id="no">やめる</button><button class="btn ${danger ? 'b-r' : 'b-y'}" id="yes">${esc(okLabel)}</button></div>`);
+    $('no').onclick = () => { close(); res(false); };
+    $('yes').onclick = () => { close(); res(true); };
+  });
+}
+// 試合を選ぶ一覧。cur があればそれを、なければ今日から一番近い試合を選んだ状態で開く
+function pickGame(title, cur, onPick) {
+  const custom = cur && !gameOf(cur) ? cur : '';
+  const selV = cur ? cur : nearestGame();
+  let h = `<button type="button" data-v="">未定</button>`, lastM = 0;
+  for (const g of GAMES) {
+    if (g.m !== lastM) { h += `<div class="pm">${g.m}月</div>`; lastM = g.m; }
+    h += `<button type="button" data-v="${g.v}"${g.v === selV ? ' class="sel" aria-current="true"' : ''}>${esc(g.label)}</button>`;
+  }
+  if (custom) h += `<div class="pm">日程外</div><button type="button" data-v="${esc(custom)}" class="sel" aria-current="true">${esc(gdText(custom))}</button>`;
+  h += `<button type="button" class="ex" data-v="__date">日付を入れる…</button>`;
+  open(`<h2>${esc(title)}</h2><div class="plist" id="plist">${h}</div><div class="mact"><button type="button" class="btn b-g" data-close>やめる</button></div>`);
+  const pl = $('plist'), sel = pl.querySelector('.sel');
+  if (sel) { pl.scrollTop = sel.offsetTop - pl.clientHeight / 2 + sel.offsetHeight / 2; sel.focus({ preventScroll: true }); }
+  pl.onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; const v = b.dataset.v; close();
+    if (v === '__date') dateForm(title, custom, onPick); else onPick(v); };
+}
+function dateForm(title, cur, onSave) {
+  open(`<h2>${esc(title)}</h2><form id="f"><div class="f"><label for="u-d">日程にない日の日付</label><input id="u-d" name="d" type="date" value="${esc(cur)}"></div>
+    <div class="mact"><button type="button" class="btn b-g" data-close>やめる</button><button class="btn b-y">保存</button></div></form>`);
+  const f = $('f');
+  f.onsubmit = e => { e.preventDefault(); const v = f.d.value; if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return; close(); onSave(v); };
+}
+const gameIso = () => /^\d{4}-\d{2}-\d{2}$/.test(S.game.date) ? S.game.date : '';
+const openGamePick = () => { if (db && canWrite) pickGame('試合', gameIso(), v => run(() => db.doc('config/game').set({ date: v, vs: '', venue: '' }), '保存しました')); };
+const saveUse = (it, v) => run(async () => { await db.doc('items/' + it.id).update({ useDate: v }); await addLog(`${it.name}：次の試合 ${gdText(v) || '未定'}`); });
+function itemForm(it) {
+  const isNew = !it, cats = [...new Set(S.items.map(catOf))];
+  open(`<h2>${isNew ? '道具を追加' : '道具を編集'}</h2><form id="f">
+    <div class="f"><label for="i-n">道具の名前</label><input id="i-n" name="nm" value="${esc(it ? it.name : '')}" required></div>
+    <div class="row2"><div class="f"><label for="i-c">分類</label><input id="i-c" name="cat" list="i-cl" value="${esc(it ? it.cat : '')}" placeholder="例：太鼓"><datalist id="i-cl">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist></div>
+    <div class="row2"><div class="f"><label for="i-q">数</label><input id="i-q" name="qty" type="number" min="1" inputmode="numeric" value="${esc(it ? num(it.qty) || 1 : 1)}"></div>
+    <div class="f"><label for="i-u">単位</label><input id="i-u" name="unit" value="${esc(it ? it.unit : '')}" placeholder="本"></div></div></div>
+    <div class="f"><label for="i-o">備考</label><input id="i-o" name="note" value="${esc(it ? it.note : '')}"></div>
+    <div class="mact">${isNew ? '' : '<button type="button" class="btn b-r" id="del">削除</button>'}<button type="button" class="btn b-g" data-close>やめる</button><button class="btn b-y">保存</button></div></form>`);
+  const f = $('f');
+  f.onsubmit = e => { e.preventDefault(); const name = f.nm.value.trim(), qty = Math.max(1, parseInt(f.qty.value, 10) || 1), unit = f.unit.value.trim(), cat = f.cat.value.trim(), note = f.note.value.trim(); if (!name) return; close();
+    run(async () => {
+      if (isNew) { await db.collection('items').doc().set({ name, qty, unit, cat, note, holder: '', location: '', next: '', useDate: '', brought: false, status: 'good', created: Date.now() }); await addLog(`道具「${name}」を追加`); }
+      else { await db.doc('items/' + it.id).update({ name, qty, unit, cat, note }); await addLog(`道具「${name}」を編集`); }
+    }, '保存しました'); };
+  if ($('del')) $('del').onclick = async () => { if (!(await ask(`「${it.name}」を削除しますか？`, '', '削除する', true))) return;
+    run(async () => { await db.doc('items/' + it.id).delete(); await addLog(`道具「${it.name}」を削除`); }, '削除しました'); };
+}
+
+/* ---------- LINE 用の文 ---------- */
+// 次の試合：上の「試合」の欄。未定なら、表の「次の試合」のうち今日以降で一番近い日
+function lineGame() {
+  const gi = gameIso(); if (gi) return gi;
+  const t = todayIso();
+  return [...new Set(S.items.map(i => i.useDate).filter(d => d && d >= t))].sort()[0] || '';
+}
+function lineText() {
+  const gi = lineGame(); if (!gi) return '';
+  const list = S.items.filter(i => i.useDate === gi);
+  return `【次の試合】${gameLabel(gi) || gdText(gi)}\n` + (list.length ? list.map(i => `・${i.name}${qtyText(i)}：${nowOf(i)}`).join('\n') : '・持っていく荷物はまだ決まっていません');
+}
+function lineCopy() {
+  const text = lineText();
+  if (!text) { open(`<h2>LINE用の文</h2><p>次の試合がまだ決まっていません。上の「試合」か、表の「次の試合」を選んでください。</p><div class="mact"><button type="button" class="btn b-g" data-close>閉じる</button></div>`); return; }
+  open(`<h2>LINE用の文</h2><textarea id="lt" readonly aria-label="LINE用の文">${esc(text)}</textarea><div class="mact"><button type="button" class="btn b-g" data-close>閉じる</button><button type="button" class="btn b-line" id="cp">コピーする</button></div>`);
+  const ta = $('lt'); ta.rows = Math.min(14, text.split('\n').length + 1);
+  $('cp').onclick = async () => {
+    let done = false;
+    try { if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(text); done = true; } } catch (e) {}
+    if (!done) { try { ta.focus(); ta.select(); done = document.execCommand('copy'); } catch (e) {} }
+    if (done) { close(); toast('コピーしました。LINEに貼り付けてください'); }
+    else { ta.focus(); ta.setSelectionRange(0, text.length); toast('コピーできませんでした。文を長押ししてコピーしてください'); }
+  };
+}
+
+/* ---------- 操作 ---------- */
+$('gameBtn').addEventListener('click', openGamePick);
+$('gameText').addEventListener('click', openGamePick);
+view.addEventListener('change', e => {
+  const t = e.target;
+  if (t.dataset.now !== undefined) {
+    const it = S.items.find(x => x.id === t.dataset.now); if (!it) return;
+    const v = t.value, before = nowOf(it);
+    const d = v.startsWith('m:') ? { holder: v.slice(2) } : { holder: '', location: v.slice(2) };
+    run(async () => { await db.doc('items/' + it.id).update(d); await addLog(`${it.name}：${before} → ${d.holder || d.location}`); });
+  }
+});
+view.addEventListener('submit', e => {
+  const f = e.target.closest('form[data-form]'); if (!f) return; e.preventDefault();
+  const key = f.dataset.form, v = f.v.value.trim(); if (!v) return;
+  if (S[key].includes(v)) { toast('すでにあります'); return; }
+  run(() => db.doc('config/main').set({ members: S.members, locations: S.locations, [key]: [...S[key], v] }), '追加しました');
+});
+view.addEventListener('click', async e => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  const act = b.dataset.act;
+  if (act === 'sort') { sortByDate = !sortByDate; render(); return; }
+  if (act === 'useDate') { const it = S.items.find(x => x.id === b.dataset.id); if (it) pickGame(it.name, it.useDate, v => saveUse(it, v)); return; }
+  if (act === 'addItem') itemForm();
+  if (act === 'editItem') { const it = S.items.find(x => x.id === b.dataset.id); if (it) itemForm(it); }
+  if (act === 'del') {
+    const key = b.dataset.key, name = S[key][+b.dataset.k];
+    if (key === 'members' && S.items.some(i => i.holder === name || i.next === 'm:' + name)) { toast(`${name} が持っている・持っていく道具があります。先に変えてください`); return; }
+    if (!(await ask(`「${name}」を削除しますか？`, key === 'locations' ? 'この場所にある道具は「未設定」になります。' : '', '削除する', true))) return;
+    run(async () => {
+      await db.doc('config/main').set({ members: S.members, locations: S.locations, [key]: S[key].filter(x => x !== name) });
+      if (key === 'locations') for (const i of S.items.filter(x => !x.holder && x.location === name)) await db.doc('items/' + i.id).update({ location: '' });
+    }, '削除しました');
+  }
+  if (act === 'line') { lineCopy(); return; }
+  if (act === 'record') {
+    if (!(await ask('いまの持ち主を記録しますか？', `道具${S.items.length}件の、いまの持ち主を記録します。`, '記録する'))) return;
+    const rows = S.items.map(i => ({ name: i.name, qty: num(i.qty), unit: i.unit, holder: nowOf(i), useDate: i.useDate }));
+    run(async () => { await db.collection('records').doc().set({ at: Date.now(), game: /^\d{4}-\d{2}-\d{2}$/.test(S.game.date) ? S.game.date : '', rows }); await addLog(`持ち主を記録（${rows.length}件）`); }, '記録しました');
+  }
+});
+
+/* ---------- 共有データにつなぐ ---------- */
+const clean = a => (Array.isArray(a) ? a : []).filter(x => typeof x === 'string' && x.trim());
+async function connect() {
+  const C = window.claude;
+  if (!C || typeof C.use !== 'function') { status = 'off'; render(); return; }
+  db = await C.use('db');
+  if (!db) { status = 'off'; canWrite = false; render(); return; }
+  const user = await C.use('user');
+  if (user) { try { if ((await user.can('data.write')) === false) canWrite = false; } catch (e) {} }
+  const slow = setTimeout(() => { if (status === 'loading') { status = 'slow'; render(); } }, 10000);
+  const settle = (k, snap) => { S.ready[k] = true; if (!snap.metadata.fromCache && Object.values(S.ready).every(Boolean)) { clearTimeout(slow); status = 'ok'; } render(); };
+  const fail = () => { clearTimeout(slow); status = 'slow'; render(); };
+  db.collection('items').onSnapshot(s => {
+    S.items = s.docs.map(d => { const x = d.data() || {}; return { id: d.id, name: str(x.name), qty: num(x.qty), unit: str(x.unit), cat: str(x.cat), note: str(x.note), holder: str(x.holder), location: str(x.location), next: str(x.next), useDate: /^\d{4}-\d{2}-\d{2}$/.test(str(x.useDate)) ? x.useDate : '', brought: x.brought === true, created: num(x.created) }; }).sort((a, b) => a.created - b.created);
+    settle('items', s);
+  }, fail);
+  db.doc('config/main').onSnapshot(s => { const d = s.data() || {}; S.members = clean(d.members); S.locations = clean(d.locations); settle('config', s); }, fail);
+  db.collection('records').orderBy('at', 'desc').limit(30).onSnapshot(s => {
+    S.records = s.docs.map(d => { const x = d.data() || {}; return { id: d.id, at: num(x.at), game: str(x.game), rows: Array.isArray(x.rows) ? x.rows.filter(r => r && typeof r === 'object').map(r => ({ name: str(r.name), holder: str(r.holder) || '未設定' })) : [] }; });
+    render();
+  }, () => {});
+  db.doc('config/game').onSnapshot(s => { const d = s.data() || {}; S.game = { date: str(d.date), vs: str(d.vs), venue: str(d.venue) }; settle('game', s); }, fail);
+}
+render();
+connect().catch(() => { status = 'off'; render(); });
+}
+</script>
+</body>
+</html>
