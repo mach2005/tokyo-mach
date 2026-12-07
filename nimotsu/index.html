@@ -35,7 +35,7 @@ main{max-width:640px;margin:0 auto;padding:0 0 24px}
 .stat.b{background:color-mix(in srgb,var(--blue) 14%,transparent);color:var(--blue)}
 .stat.ok{background:color-mix(in srgb,#1e8e3e 14%,transparent);color:light-dark(#1e8e3e,#4cd27a)}
 .tbl{margin:12px 12px 0;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
-.row{display:grid;grid-template-columns:minmax(0,1fr) 76px 64px;align-items:center;gap:3px;padding:2px 6px 2px 10px;border-top:1px solid var(--line)}
+.row{display:grid;grid-template-columns:50px minmax(0,1fr) 76px 64px;align-items:center;gap:3px;padding:2px 6px 2px 8px;border-top:1px solid var(--line)}
 .tbl .row:not(.th):nth-child(odd){background:color-mix(in srgb,var(--soft) 45%,transparent)}
 .row:first-child{border-top:0}
 .row.th{min-height:0;padding-block:6px;line-height:1.2;background:var(--soft);font-size:.75rem;color:var(--sub);font-weight:700}
@@ -43,6 +43,7 @@ main{max-width:640px;margin:0 auto;padding:0 0 24px}
 .nm small{font-weight:400;color:var(--sub);margin-left:4px;white-space:nowrap}
 .nm small.note{display:block;margin:0;white-space:normal;font-size:.72rem;line-height:1.3}
 .tbl .cat{padding:3px 10px;background:var(--soft);border-top:1px solid var(--line);font-size:.75rem;font-weight:700;color:var(--sub)}
+.gn{font-size:.72rem;line-height:1.2;color:var(--sub);font-weight:700;overflow-wrap:anywhere}
 .nm .hand{display:block;font-size:.72rem;color:var(--blue);font-weight:700}
 .arw{color:var(--sub);text-align:center;font-size:.8rem}
 .row select{width:100%;min-height:32px;border-radius:6px;border:1px solid var(--line);background:var(--soft);padding:2px 6px;line-height:1.2;font-size:16px;font-weight:700;appearance:none;-webkit-appearance:none;text-overflow:ellipsis;cursor:pointer}
@@ -303,9 +304,9 @@ function render() {
   if (status === 'slow') h += '<div class="notice">共有データにまだつながりません。通信を確かめてください。</div>';
   if (status === 'off') h += '<div class="notice">共有データを使えません。パスワードを入れて開き直してください。</div>';
   if (db && !canWrite) h += '<div class="notice" style="border-left-color:var(--blue)">閲覧のみです。変更するには、持ち主に「参加者」以上にしてもらってください。</div>';
-  h += `<div class="tbl"><div class="row th"><span>道具</span><span>持ち主</span><span><button class="sort${sortByDate ? ' on' : ''}" data-act="sort" aria-pressed="${sortByDate}" title="日付の早い順に並べる">次の試合${sortByDate ? '▲' : '⇅'}</button></span></div>`;
+  h += `<div class="tbl"><div class="row th"><span>ジャンル</span><span>道具</span><span>持ち主</span><span><button class="sort${sortByDate ? ' on' : ''}" data-act="sort" aria-pressed="${sortByDate}" title="日付の早い順に並べる">次の試合${sortByDate ? '▲' : '⇅'}</button></span></div>`;
   const cats = [...new Set(S.items.map(catOf))];
-  h += S.items.length ? (sortByDate ? sorted().map(i => rowHtml(i, w)).join('') : cats.map(c => `<div class="cat">${esc(c)}</div>` + S.items.filter(i => catOf(i) === c).map(i => rowHtml(i, w)).join('')).join('')) : `<div class="empty">${S.ready.items ? 'まだ道具がありません。下の「編集」から追加' : '読み込み中…'}</div>`;
+  h += S.items.length ? (sortByDate ? sorted().map(i => rowHtml(i, w)).join('') : cats.map(c => S.items.filter(i => catOf(i) === c).map(i => rowHtml(i, w)).join('')).join('')) : `<div class="empty">${S.ready.items ? 'まだ道具がありません。下の「編集」から追加' : '読み込み中…'}</div>`;
   h += '</div>';
   // 持ち主ごと
   const by = {};
@@ -340,7 +341,7 @@ function rowHtml(i, w) {
   const hand = '';
   const gt = gdText(i.useDate);
   const gd = `<button class="gd${gt ? '' : ' none'}" data-act="useDate" data-id="${esc(i.id)}" aria-label="${esc(i.name)} を持っていく試合：${gt || '未定'}" title="${esc(gameLabel(i.useDate))}"${dis}>${gt || '未定'}</button>`;
-  return `<div class="row"><div class="nm">${esc(i.name)}${qtyText(i) ? `<small>${esc(qtyText(i))}</small>` : ''}${i.note ? `<small class="note">${esc(i.note)}</small>` : ''}${w && editOpen ? `<button class="edit" data-act="editItem" data-id="${esc(i.id)}" aria-label="${esc(i.name)} を編集">✎</button>` : ''}${hand}</div>${nowSel}${gd}</div>`;
+  return `<div class="row"><span class="gn">${esc(catOf(i))}</span><div class="nm">${esc(i.name)}${qtyText(i) ? `<small>${esc(qtyText(i))}</small>` : ''}${i.note ? `<small class="note">${esc(i.note)}</small>` : ''}${w && editOpen ? `<button class="edit" data-act="editItem" data-id="${esc(i.id)}" aria-label="${esc(i.name)} を編集">✎</button>` : ''}${hand}</div>${nowSel}${gd}</div>`;
 }
 
 /* ---------- ダイアログ ---------- */
