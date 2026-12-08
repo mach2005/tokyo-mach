@@ -318,7 +318,7 @@ function render() {
   h += '</div>';
   // 持ち主ごと
   const by = {};
-  S.items.forEach(i => { const k = nowOf(i); (by[k] = by[k] || []).push(fullName(i)); });
+  S.items.forEach(i => { const k = nowOf(i); (by[k] = by[k] || []).push(fullName(i) + (i.place ? `（${i.place}）` : '')); });
   const keys = [...S.members.filter(m => by[m]), ...Object.keys(by).filter(k => !S.members.includes(k))];
   if (keys.length) h += `<h2>持ち主ごと</h2>${whoHtml(keys.map(k => [k, by[k]]))}`;
   if (S.items.length) h += `<div class="btns"><button class="btn b-line" data-act="line">LINE用にコピー</button>${w ? '<button class="btn b-k" data-act="record">持ち主を記録</button>' : ''}</div>`;
