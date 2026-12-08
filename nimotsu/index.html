@@ -75,6 +75,9 @@ h2{font-size:1rem;margin:18px 12px 6px;font-weight:900}
 .who div{padding:5px 12px;border-top:1px solid var(--line);font-size:.92rem;display:grid;grid-template-columns:6.5em minmax(0,1fr);gap:8px}
 .who div:first-child{border-top:0}
 .who b{overflow-wrap:anywhere}.who span{color:var(--sub)}
+.who ul{margin:0;padding:0;list-style:none;color:var(--sub);line-height:1.45}
+.who li{padding-left:1em;text-indent:-1em;overflow-wrap:anywhere}
+.who li::before{content:'・'}
 .empty{padding:24px;text-align:center;color:var(--sub);font-size:.9rem}
 .btns{display:flex;gap:8px;margin:16px 12px 0;flex-wrap:wrap}
 .btns .btn{min-width:0;white-space:normal;line-height:1.25}
@@ -333,7 +336,7 @@ function render() {
   view.querySelectorAll('details.rec').forEach(d => d.addEventListener('toggle', () => { if (d.open) recOpen = d.dataset.rec; else if (recOpen === d.dataset.rec) recOpen = ''; }));
   const ed = $('ed'); if (ed) ed.addEventListener('toggle', () => { if (editOpen !== ed.open) { editOpen = ed.open; render(); } });
 }
-const whoHtml = list => `<div class="who">${list.map(([k, names]) => `<div><b>${esc(k)}</b><span>${names.map(esc).join('・')}</span></div>`).join('')}</div>`;
+const whoHtml = list => `<div class="who">${list.map(([k, names]) => `<div><b>${esc(k)}</b><ul>${names.map(n => `<li>${esc(n)}</li>`).join('')}</ul></div>`).join('')}</div>`;
 const fmtAt = t => { const d = new Date(t); return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}(${WD[d.getDay()]}) ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const chips = (arr, key) => arr.map((m, k) => `<span class="chip">${esc(m)}<button data-act="del" data-key="${key}" data-k="${k}" aria-label="${esc(m)}を削除">×</button></span>`).join('') || '<span style="color:var(--sub);font-size:.85rem">まだありません</span>';
 function rowHtml(i, w) {
