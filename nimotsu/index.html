@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>応援団の荷物管理</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -51,9 +51,9 @@ main{max-width:640px;margin:0 auto;padding:0 0 24px}
 .lp [data-lp]{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;cursor:pointer}
 [data-lp].press.ready{background:color-mix(in srgb,var(--y) 60%,transparent)}
 .tbl .row.ed{background:color-mix(in srgb,var(--y) 14%,transparent)}
-.inl{grid-column:1/4;display:flex;align-items:center;gap:6px;margin:0;min-width:0}
-.inl label{font-size:.7rem;color:var(--sub);font-weight:700;white-space:nowrap}
-.inl input{flex:1;min-width:0;min-height:32px;font-size:16px;font-weight:700;border-radius:6px;border:2px solid var(--y);background:var(--card);color:var(--ink);padding:2px 8px}
+.inl{margin:0;min-width:0}
+.inl input{display:block;width:100%;min-width:0;min-height:0;height:auto;margin:0;padding:0;border:0;border-radius:2px;outline:2px solid var(--y);outline-offset:1px;background:var(--card);color:var(--ink);font:inherit;line-height:inherit;letter-spacing:inherit}
+.inl input::-webkit-calendar-picker-indicator{display:none!important}
 .addrow{display:block;width:100%;border:0;border-top:1px solid var(--line);background:transparent;color:var(--ink);font:inherit;font-weight:700;font-size:.95rem;padding:10px;cursor:pointer}
 .addrow:hover{background:var(--soft)}
 [data-lp].press{background:color-mix(in srgb,var(--y) 30%,transparent);border-radius:4px}
@@ -326,7 +326,7 @@ function render(force) {
   h += `<div class="tbl"><div class="row th"><span>場所</span><span>種類</span><span>道具</span><span>持ち主</span><span><button class="sort${sortByDate ? ' on' : ''}" data-act="sort" aria-pressed="${sortByDate}" title="日付の早い順に並べる">次の試合${sortByDate ? '▲' : '⇅'}</button></span></div>`;
   const cats = [...new Set(S.items.map(catOf))];
   h += S.items.length ? (sortByDate ? sorted().map(i => rowHtml(i, w)).join('') : cats.map(c => S.items.filter(i => catOf(i) === c).map(i => rowHtml(i, w)).join('')).join('')) : `<div class="empty">${S.ready.items ? 'まだ道具がありません。下の「＋ 道具を追加」から' : '読み込み中…'}</div>`;
-  if (w) h += (inl && inl.id === NEW ? inlRow(null, '<span></span><span></span>') : '') + '<button class="addrow" data-act="addRow">＋ 道具を追加</button>';
+  if (w) h += (inl && inl.id === NEW ? `<div class="row ed"><span class="pl com"></span><span class="gn"></span>${inlCell('nm')}<span></span><span></span></div>` : '') + '<button class="addrow" data-act="addRow">＋ 道具を追加</button>';
   h += '</div>';
   // 持ち主ごと
   const by = {};
@@ -362,8 +362,8 @@ function rowHtml(i, w) {
   const hand = '';
   const gt = gdText(i.useDate);
   const gd = `<button class="gd${gt ? '' : ' none'}" data-act="useDate" data-id="${esc(i.id)}" aria-label="${esc(i.name)} を持っていく試合：${gt || '未定'}" title="${esc(gameLabel(i.useDate))}"${dis}>${gt || '未定'}</button>`;
-  if (inl && inl.id === i.id) return inlRow(i, nowSel + gd);
-  return `<div class="row"><span class="pl${i.place ? '' : ' com'}" data-lp="place" data-id="${esc(i.id)}">${esc(i.place || '共通')}</span><span class="gn" data-lp="cat" data-id="${esc(i.id)}">${esc(catOf(i))}</span><div class="nm" data-lp="name" data-id="${esc(i.id)}">${esc(i.name)}${i.note ? `<span class="ns">※${esc(i.note)}</span>` : ''}${qtyText(i) ? `<small>${esc(qtyText(i))}</small>` : ''}${w && editOpen ? `<button class="edit" data-act="editItem" data-id="${esc(i.id)}" aria-label="${esc(i.name)} を編集">✎</button>` : ''}${hand}</div>${nowSel}${gd}</div>`;
+  const ek = inl && inl.id === i.id ? inl.key : '';
+  return `<div class="row${ek ? ' ed' : ''}">${ek === 'place' ? inlCell('pl') : `<span class="pl${i.place ? '' : ' com'}" data-lp="place" data-id="${esc(i.id)}">${esc(i.place || '共通')}</span>`}${ek === 'cat' ? inlCell('gn') : `<span class="gn" data-lp="cat" data-id="${esc(i.id)}">${esc(catOf(i))}</span>`}${ek === 'name' ? inlCell('nm') : `<div class="nm" data-lp="name" data-id="${esc(i.id)}">${esc(i.name)}${i.note ? `<span class="ns">※${esc(i.note)}</span>` : ''}${qtyText(i) ? `<small>${esc(qtyText(i))}</small>` : ''}${w && editOpen ? `<button class="edit" data-act="editItem" data-id="${esc(i.id)}" aria-label="${esc(i.name)} を編集">✎</button>` : ''}${hand}</div>`}${nowSel}${gd}</div>`;
 }
 
 /* ---------- ダイアログ ---------- */
@@ -508,9 +508,10 @@ const NEW = '__new';
 let inl = null; // { id, key, v }
 const lpList = key => key === 'place' ? [...new Set([...S.items.map(i => i.place).filter(Boolean), 'エスコン', '仙台', '福岡', '関東'])]
   : key === 'cat' ? [...new Set(S.items.map(i => i.cat).filter(Boolean))] : [];
-function inlRow(it, rest) {
-  const key = inl.key, [label, ph] = LP[key], list = lpList(key);
-  return `<div class="row ed"><form class="inl" id="inlf" autocomplete="off"><label for="inl">${it ? esc(label.replace('道具の名前', '道具')) : '追加'}</label><input id="inl" value="${esc(inl.v)}" placeholder="${esc(it ? ph : '道具の名前')}" enterkeyhint="done"${list.length ? ' list="inl-l"' : ''}>${list.length ? `<datalist id="inl-l">${list.map(c => `<option value="${esc(c)}">`).join('')}</datalist>` : ''}</form>${rest}</div>`;
+// 押したマスそのものを、同じ大きさの入力欄に置きかえる（cls＝そのマスの文字の大きさ）
+function inlCell(cls) {
+  const key = inl.key, list = lpList(key), ph = inl.id === NEW ? '道具の名前' : key === 'place' ? '共通' : '';
+  return `<form class="${cls} inl" id="inlf" autocomplete="off"><input id="inl" value="${esc(inl.v)}" placeholder="${esc(ph)}" aria-label="${esc(LP[key][0])}" enterkeyhint="done"${list.length ? ' list="inl-l"' : ''}>${list.length ? `<datalist id="inl-l">${list.map(c => `<option value="${esc(c)}">`).join('')}</datalist>` : ''}</form>`;
 }
 function startInline(id, key) {
   if (!(db && canWrite) || !LP[key]) return;
