@@ -48,6 +48,8 @@ main{max-width:640px;margin:0 auto;padding:0 0 24px}
 .pl{font-size:.68rem;line-height:1.2;font-weight:700;overflow-wrap:anywhere}
 .pl{color:var(--blue)}
 .pl.com{color:var(--sub);font-weight:400}
+.lp [data-lp]{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;cursor:pointer}
+[data-lp].press{background:color-mix(in srgb,var(--y) 30%,transparent);border-radius:4px}
 .nm .hand{display:block;font-size:.72rem;color:var(--blue);font-weight:700}
 .arw{color:var(--sub);text-align:center;font-size:.8rem}
 .row select{width:100%;min-height:32px;border-radius:6px;border:1px solid var(--line);background:var(--soft);padding:2px 6px;line-height:1.2;font-size:16px;font-weight:700;appearance:none;-webkit-appearance:none;text-overflow:ellipsis;cursor:pointer}
@@ -312,7 +314,7 @@ function render() {
   if (status === 'slow') h += '<div class="notice">共有データにまだつながりません。通信を確かめてください。</div>';
   if (status === 'off') h += '<div class="notice">共有データを使えません。パスワードを入れて開き直してください。</div>';
   if (db && !canWrite) h += '<div class="notice" style="border-left-color:var(--blue)">閲覧のみです。変更するには、持ち主に「参加者」以上にしてもらってください。</div>';
-  h += `<div class="tbl"><div class="row th"><span>場所</span><span>ジャンル</span><span>道具</span><span>持ち主</span><span><button class="sort${sortByDate ? ' on' : ''}" data-act="sort" aria-pressed="${sortByDate}" title="日付の早い順に並べる">次の試合${sortByDate ? '▲' : '⇅'}</button></span></div>`;
+  h += `<div class="tbl"><div class="row th"><span>場所</span><span>種類</span><span>道具</span><span>持ち主</span><span><button class="sort${sortByDate ? ' on' : ''}" data-act="sort" aria-pressed="${sortByDate}" title="日付の早い順に並べる">次の試合${sortByDate ? '▲' : '⇅'}</button></span></div>`;
   const cats = [...new Set(S.items.map(catOf))];
   h += S.items.length ? (sortByDate ? sorted().map(i => rowHtml(i, w)).join('') : cats.map(c => S.items.filter(i => catOf(i) === c).map(i => rowHtml(i, w)).join('')).join('')) : `<div class="empty">${S.ready.items ? 'まだ道具がありません。下の「編集」から追加' : '読み込み中…'}</div>`;
   h += '</div>';
@@ -329,10 +331,11 @@ function render() {
     return `<details class="rec" data-rec="${esc(r.id)}"${recOpen === r.id ? ' open' : ''}><summary>${esc(fmtAt(r.at))}<small>${g ? '試合：' + esc(g) + '　' : ''}${r.rows.length}件</small></summary>${whoHtml(Object.keys(b2).map(k => [k, b2[k]]))}</details>`;
   }).join('')}</div>`;
   if (w) h += `<details id="ed"${editOpen ? ' open' : ''}><summary>編集（道具・メンバー）</summary>
-    <div class="sec"><h3>道具</h3><button class="btn b-y" data-act="addItem" style="width:100%">＋ 道具を追加</button><p style="font-size:.8rem;color:var(--sub);margin:6px 0 0">編集を開いている間、表の道具名の横に ✎ が出ます。名前・数の変更や削除ができます</p></div>
+    <div class="sec"><h3>道具</h3><button class="btn b-y" data-act="addItem" style="width:100%">＋ 道具を追加</button><p style="font-size:.8rem;color:var(--sub);margin:6px 0 0">編集を開いている間、表の道具名の横に ✎ が出ます。名前・数の変更や削除ができます。場所・種類・道具名は、表のマスを長押ししても書き換えられます</p></div>
     <div class="sec"><h3>メンバー</h3><div class="chips">${chips(S.members, 'members')}</div><form class="add" data-form="members"><input name="v" placeholder="名前を追加" required aria-label="名前"><button class="btn b-y" style="flex:none;padding:0 16px">追加</button></form></div>
   </details>`;
   view.innerHTML = h;
+  view.classList.toggle('lp', !!w);
   view.querySelectorAll('details.rec').forEach(d => d.addEventListener('toggle', () => { if (d.open) recOpen = d.dataset.rec; else if (recOpen === d.dataset.rec) recOpen = ''; }));
   const ed = $('ed'); if (ed) ed.addEventListener('toggle', () => { if (editOpen !== ed.open) { editOpen = ed.open; render(); } });
 }
@@ -349,7 +352,7 @@ function rowHtml(i, w) {
   const hand = '';
   const gt = gdText(i.useDate);
   const gd = `<button class="gd${gt ? '' : ' none'}" data-act="useDate" data-id="${esc(i.id)}" aria-label="${esc(i.name)} を持っていく試合：${gt || '未定'}" title="${esc(gameLabel(i.useDate))}"${dis}>${gt || '未定'}</button>`;
-  return `<div class="row"><span class="pl${i.place ? '' : ' com'}">${esc(i.place || '共通')}</span><span class="gn">${esc(catOf(i))}</span><div class="nm">${esc(i.name)}${i.note ? `<span class="ns">※${esc(i.note)}</span>` : ''}${qtyText(i) ? `<small>${esc(qtyText(i))}</small>` : ''}${w && editOpen ? `<button class="edit" data-act="editItem" data-id="${esc(i.id)}" aria-label="${esc(i.name)} を編集">✎</button>` : ''}${hand}</div>${nowSel}${gd}</div>`;
+  return `<div class="row"><span class="pl${i.place ? '' : ' com'}" data-lp="place" data-id="${esc(i.id)}">${esc(i.place || '共通')}</span><span class="gn" data-lp="cat" data-id="${esc(i.id)}">${esc(catOf(i))}</span><div class="nm" data-lp="name" data-id="${esc(i.id)}">${esc(i.name)}${i.note ? `<span class="ns">※${esc(i.note)}</span>` : ''}${qtyText(i) ? `<small>${esc(qtyText(i))}</small>` : ''}${w && editOpen ? `<button class="edit" data-act="editItem" data-id="${esc(i.id)}" aria-label="${esc(i.name)} を編集">✎</button>` : ''}${hand}</div>${nowSel}${gd}</div>`;
 }
 
 /* ---------- ダイアログ ---------- */
@@ -395,7 +398,7 @@ function itemForm(it) {
   const places = [...new Set([...S.items.map(i => i.place).filter(Boolean), 'エスコン', '仙台', '福岡', '関東'])];
   open(`<h2>${isNew ? '道具を追加' : '道具を編集'}</h2><form id="f">
     <div class="f"><label for="i-n">道具の名前</label><input id="i-n" name="nm" value="${esc(it ? it.name : '')}" required></div>
-    <div class="row2"><div class="f"><label for="i-c">分類</label><input id="i-c" name="cat" list="i-cl" value="${esc(it ? it.cat : '')}" placeholder="例：太鼓"><datalist id="i-cl">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist></div>
+    <div class="row2"><div class="f"><label for="i-c">種類</label><input id="i-c" name="cat" list="i-cl" value="${esc(it ? it.cat : '')}" placeholder="例：太鼓"><datalist id="i-cl">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist></div>
     <div class="row2"><div class="f"><label for="i-q">数</label><input id="i-q" name="qty" type="number" min="1" inputmode="numeric" value="${esc(it ? num(it.qty) || 1 : 1)}"></div>
     <div class="f"><label for="i-u">単位</label><input id="i-u" name="unit" value="${esc(it ? it.unit : '')}" placeholder="本"></div></div></div>
     <div class="f"><label for="i-p">場所</label><input id="i-p" name="place" list="i-pl" value="${esc(it ? it.place : '')}" placeholder="例：仙台・エスコン（空欄＝共通）"><datalist id="i-pl">${places.map(c => `<option value="${esc(c)}">`).join('')}</datalist></div>
@@ -455,6 +458,37 @@ view.addEventListener('submit', e => {
   if (S[key].includes(v)) { toast('すでにあります'); return; }
   run(() => db.doc('config/main').set({ members: S.members, locations: S.locations, [key]: [...S[key], v] }), '追加しました');
 });
+/* ---------- 長押しで場所・種類・道具名を書き換える ---------- */
+const LP = { place: ['場所', '空欄＝共通'], cat: ['種類', '例：太鼓'], name: ['道具の名前', ''] };
+let lpTimer = 0, lpCell = null, lpXY = null, lpFired = false;
+const lpCancel = () => { clearTimeout(lpTimer); if (lpCell) lpCell.classList.remove('press'); lpCell = null; lpXY = null; };
+view.addEventListener('pointerdown', e => {
+  lpFired = false;
+  const c = e.target.closest('[data-lp]');
+  if (!c || !(db && canWrite) || e.target.closest('button,select') || (e.pointerType === 'mouse' && e.button !== 0)) return;
+  lpCancel(); lpFired = false; lpCell = c; lpXY = [e.clientX, e.clientY]; c.classList.add('press');
+  lpTimer = setTimeout(() => { const id = c.dataset.id, key = c.dataset.lp; lpCancel(); lpFired = true; textForm(id, key); }, 500);
+});
+view.addEventListener('pointermove', e => { if (lpXY && Math.hypot(e.clientX - lpXY[0], e.clientY - lpXY[1]) > 10) lpCancel(); });
+['pointerup', 'pointercancel', 'pointerleave'].forEach(t => view.addEventListener(t, lpCancel));
+// 長押しのあとにクリックが来ない端末もあるので、離して少したったら元に戻す
+view.addEventListener('pointerup', () => { if (lpFired) setTimeout(() => { lpFired = false; }, 400); });
+view.addEventListener('scroll', lpCancel, true);
+view.addEventListener('contextmenu', e => { if (db && canWrite && e.target.closest('[data-lp]')) e.preventDefault(); });
+// 長押しのあとに続く「クリック」は無視する
+view.addEventListener('click', e => { if (lpFired) { lpFired = false; e.stopPropagation(); e.preventDefault(); } }, true);
+function textForm(id, key) {
+  const it = S.items.find(x => x.id === id); if (!it || !LP[key]) return;
+  const [label, ph] = LP[key];
+  const list = key === 'place' ? [...new Set([...S.items.map(i => i.place).filter(Boolean), 'エスコン', '仙台', '福岡', '関東'])]
+    : key === 'cat' ? [...new Set(S.items.map(i => i.cat).filter(Boolean))] : [];
+  open(`<h2>${esc(label)}を書き換える</h2><form id="f"><div class="f"><label for="t-v">${esc(fullName(it))}</label><input id="t-v" name="v" value="${esc(it[key])}" placeholder="${esc(ph)}"${key === 'name' ? ' required' : ''}${list.length ? ' list="t-l"' : ''} autocomplete="off">${list.length ? `<datalist id="t-l">${list.map(c => `<option value="${esc(c)}">`).join('')}</datalist>` : ''}</div>
+    <div class="mact"><button type="button" class="btn b-g" data-close>やめる</button><button class="btn b-y">保存</button></div></form>`);
+  const f = $('f'); setTimeout(() => { f.v.focus(); f.v.select(); }, 50);
+  f.onsubmit = e => { e.preventDefault(); const v = f.v.value.trim(); if (key === 'name' && !v) return; close();
+    if (v === it[key]) return;
+    run(async () => { await db.doc('items/' + it.id).update({ [key]: v }); await addLog(`${it.name}：${label}を「${v || (key === 'place' ? '共通' : 'その他')}」に`); }, '保存しました'); };
+}
 view.addEventListener('click', async e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const act = b.dataset.act;
