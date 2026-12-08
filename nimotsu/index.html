@@ -474,8 +474,9 @@ const LP = { place: ['場所', '空欄＝共通'], cat: ['種類', '例：太鼓
 let lpTimer = 0, lpCell = null, lpXY = null, lpFired = false, lpReady = false;
 const lpCancel = () => { clearTimeout(lpTimer); if (lpCell) lpCell.classList.remove('press', 'ready'); lpCell = null; lpXY = null; lpReady = false; };
 // 0.5秒たったら色を濃くし、指を離した瞬間に入力欄を開く（スマホでキーボードがすぐ出るように）
+let lpOpenedAt = 0;
 const lpOpen = e => {
-  const c = lpCell; lpCancel(); lpFired = true; setTimeout(() => { lpFired = false; }, 400);
+  const c = lpCell; lpCancel(); lpFired = true; lpOpenedAt = Date.now(); setTimeout(() => { lpFired = false; }, 400);
   if (e && e.cancelable) e.preventDefault();
   startInline(c.dataset.id, c.dataset.lp);
 };
@@ -491,7 +492,14 @@ view.addEventListener('pointerup', e => { if (lpReady && lpCell) lpOpen(e); else
 view.addEventListener('pointercancel', () => { if (lpReady && lpCell) lpOpen(); else lpCancel(); });
 view.addEventListener('pointerleave', () => { if (!lpReady) lpCancel(); });
 view.addEventListener('scroll', lpCancel, true);
-view.addEventListener('contextmenu', e => { if (db && canWrite && e.target.closest('[data-lp]')) { e.preventDefault(); if (lpCell) { lpReady = true; lpCell.classList.add('ready'); } } });
+view.addEventListener('contextmenu', e => {
+  if (!(db && canWrite)) return;
+  if (e.target.closest('[data-lp]')) { e.preventDefault(); if (lpCell) { lpReady = true; lpCell.classList.add('ready'); } }
+  // 開いた直後に、長押しの続きで端末のメニューが入力欄に出ないようにする
+  else if (e.target.id === 'inl' && Date.now() - lpOpenedAt < 1500) e.preventDefault();
+});
+// 入力欄を開いた指を離したとき、端末が「クリック」を作って入力欄の外を触った扱いにしないようにする
+view.addEventListener('touchend', e => { if (Date.now() - lpOpenedAt < 300 && e.cancelable) e.preventDefault(); }, { passive: false });
 // 長押しのあとに続く「クリック」は無視する
 view.addEventListener('click', e => { if (lpFired) { lpFired = false; e.stopPropagation(); e.preventDefault(); } }, true);
 
@@ -508,11 +516,15 @@ function startInline(id, key) {
   if (!(db && canWrite) || !LP[key]) return;
   const it = id === NEW ? null : S.items.find(x => x.id === id); if (id !== NEW && !it) return;
   if (inl) finishInline(true);
-  inl = { id, key, v: it ? it[key] : '' };
+  inl = { id, key, v: it ? it[key] : '', at: Date.now() };
   render(true);
   const inp = $('inl'); if (!inp) { inl = null; render(); return; }
   inp.focus(); try { inp.select(); } catch (x) {}
-  inp.addEventListener('blur', () => finishInline(true));
+  // 開いた直後（0.7秒以内）に外れたのは指の離し方のせいなので、閉じずに入力欄へ戻す
+  inp.addEventListener('blur', () => {
+    if (inl && Date.now() - inl.at < 700) { setTimeout(() => { if (inl && $('inl') === inp) inp.focus(); }, 0); return; }
+    finishInline(true);
+  });
   inp.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); finishInline(false); } });
   $('inlf').addEventListener('submit', e => { e.preventDefault(); finishInline(true); });
 }
