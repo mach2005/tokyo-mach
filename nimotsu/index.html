@@ -69,6 +69,9 @@ main{max-width:640px;margin:0 auto;padding:0 0 24px}
 .plist button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:transparent;padding:12px 16px;font-size:1rem;cursor:pointer;color:var(--ink)}
 .plist button.sel{background:var(--y);color:#111;font-weight:700}
 .plist button.ex{color:var(--sub)}
+.plist .prow{display:flex;align-items:stretch;border-bottom:1px solid var(--line)}
+.plist .prow button[data-v]{flex:1;border-bottom:0}
+.plist .prow .pdel{flex:0 0 52px;width:52px;text-align:center;padding:0;color:var(--sub);border-bottom:0;border-left:1px solid var(--line);font-size:1rem}
 .plist .pnew{display:flex;gap:6px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--soft)}
 .plist .pnew input{min-height:40px;padding:6px 8px;font-size:16px}
 .plist .pnew input[type=date]{flex:0 0 9.5em;width:9.5em}
@@ -400,13 +403,23 @@ function pickGame(title, cur, onPick) {
   h += `<form class="pnew" id="pnew" autocomplete="off"><input name="d" type="date" aria-label="試合の日付" value="${esc(custom)}"><input name="p" placeholder="場所" aria-label="場所" list="pnew-l" enterkeyhint="done"><datalist id="pnew-l">${parks.map(x => `<option value="${esc(x)}">`).join('')}</datalist><button class="btn b-y">決定</button></form>`;
   for (const g of all) {
     if (g.m !== lastM) { h += `<div class="pm">${g.m}月</div>`; lastM = g.m; }
-    h += `<button type="button" data-v="${g.v}"${g.v === selV ? ' class="sel" aria-current="true"' : ''}>${esc(g.label)}</button>`;
+    const bt = `<button type="button" data-v="${g.v}"${g.v === selV ? ' class="sel" aria-current="true"' : ''}>${esc(g.label)}</button>`;
+    h += g.own && canWrite ? `<div class="prow">${bt}<button type="button" class="pdel" data-del="${g.v}" aria-label="${esc(g.label)} を一覧から消す">✕</button></div>` : bt;
   }
   if (custom) h += `<div class="pm">日程外</div><button type="button" data-v="${esc(custom)}" class="sel" aria-current="true">${esc(gdText(custom))}</button>`;
   open(`<h2>${esc(title)}</h2><div class="plist" id="plist">${h}</div><div class="mact"><button type="button" class="btn b-g" data-close>やめる</button></div>`);
   const pl = $('plist'), sel = pl.querySelector('.sel');
   if (sel) { pl.scrollTop = sel.offsetTop - pl.clientHeight / 2 + sel.offsetHeight / 2; sel.focus({ preventScroll: true }); }
-  pl.onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; const v = b.dataset.v; close();
+  pl.onclick = async e => {
+    const dl = e.target.closest('[data-del]');
+    if (dl) {
+      const v = dl.dataset.del, lb = gameLabel(v), n = S.items.filter(i => i.useDate === v).length;
+      const body = gameOf(v) ? '日程の球場名に戻ります。' : n ? `この日を次の試合にしている道具（${n}件）は、日付だけ残ります。` : '';
+      if (!(await ask(`「${lb}」を一覧から消しますか？`, esc(body), '消す', true))) { pickGame(title, cur, onPick); return; }
+      await run(() => db.doc('games/g' + v.replace(/-/g, '')).delete(), '消しました');
+      pickGame(title, cur, onPick); return;
+    }
+    const b = e.target.closest('[data-v]'); if (!b) return; const v = b.dataset.v; close();
     if (v === '__date') dateForm(title, custom, onPick); else onPick(v); };
   const nf = $('pnew');
   nf.onsubmit = e => { e.preventDefault(); const d = nf.d.value, pl = nf.p.value.trim();
