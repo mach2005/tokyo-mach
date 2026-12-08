@@ -69,6 +69,11 @@ main{max-width:640px;margin:0 auto;padding:0 0 24px}
 .plist button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:transparent;padding:12px 16px;font-size:1rem;cursor:pointer;color:var(--ink)}
 .plist button.sel{background:var(--y);color:#111;font-weight:700}
 .plist button.ex{color:var(--sub)}
+.plist .pnew{display:flex;gap:6px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--soft)}
+.plist .pnew input{min-height:40px;padding:6px 8px;font-size:16px}
+.plist .pnew input[type=date]{flex:0 0 9.5em;width:9.5em}
+.plist .pnew input[name=p]{flex:1;min-width:0}
+.plist .pnew .btn{flex:0 0 auto;width:auto;display:inline-block;padding:8px 14px;min-height:40px;border:0;border-radius:8px;background:var(--y);color:#111;font-weight:700;text-align:center}
 .game .what.tap{cursor:pointer}
 .gd.none{background:transparent;border-style:dashed;color:var(--sub);font-weight:400}
 .th .sort{border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer;text-align:left}
@@ -268,7 +273,7 @@ input{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8p
 <script>
 {
 'use strict';
-const S = { items: [], members: [], locations: [], game: {}, records: [], ready: { items: false, config: false, game: false } };
+const S = { items: [], members: [], locations: [], game: {}, records: [], custom: [], ready: { items: false, config: false, game: false } };
 let db = null, canWrite = true, status = 'loading';
 const $ = id => document.getElementById(id);
 const view = $('view'), modal = $('modal'), mbg = $('mbg');
@@ -286,7 +291,15 @@ const WD = '日月火水木金土';
 const gameOf = v => { const g = SCHED.find(x => '2027-' + x[0].slice(0, 2) + '-' + x[0].slice(2) === v); return g ? { vs: g[2], ha: g[1], park: g[3] || (g[1] === 'H' ? PARK.H : PARK[g[2]] || '') } : null; };
 const GAMES = SCHED.map(x => { const m = +x[0].slice(0, 2), d = +x[0].slice(2), v = '2027-' + x[0].slice(0, 2) + '-' + x[0].slice(2), g = gameOf(v);
   return { v, m, label: `${m}/${d}(${WD[new Date(2027, m - 1, d).getDay()]}) ${g.ha === 'H' ? '' : '＠'}${g.park}` }; });
-const gameLabel = v => (GAMES.find(g => g.v === v) || {}).label || '';
+// 自分たちで入れた試合（games/。日付と場所）。日程と同じ日なら場所を差しかえる。全員の一覧に出る
+const customLabel = c => { const [y, m, d] = c.v.split('-').map(Number); return `${m}/${d}(${WD[new Date(y, m - 1, d).getDay()]}) ${c.p}`.trim(); };
+const allGames = () => {
+  const cm = new Map(S.custom.map(c => [c.v, c]));
+  const out = GAMES.map(g => cm.has(g.v) && cm.get(g.v).p ? { v: g.v, m: g.m, label: customLabel(cm.get(g.v)), own: true } : g);
+  for (const c of S.custom) if (!gameOf(c.v)) out.push({ v: c.v, m: +c.v.slice(5, 7), label: customLabel(c), own: true });
+  return out.sort((a, b) => a.v < b.v ? -1 : a.v > b.v ? 1 : 0);
+};
+const gameLabel = v => (allGames().find(g => g.v === v) || {}).label || '';
 const todayIso = () => { const t = new Date(); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };
 // 今日から一番近い（今日以降で最初の）試合。シーズン後は最終戦
 const nearestGame = () => { const t = todayIso(); return (GAMES.find(g => g.v >= t) || GAMES[GAMES.length - 1]).v; };
@@ -380,20 +393,27 @@ function ask(title, body, okLabel, danger) {
 }
 // 試合を選ぶ一覧。cur があればそれを、なければ今日から一番近い試合を選んだ状態で開く
 function pickGame(title, cur, onPick) {
-  const custom = cur && !gameOf(cur) ? cur : '';
+  const all = allGames(), custom = cur && !all.some(g => g.v === cur) ? cur : '';
   const selV = cur ? cur : nearestGame();
+  const parks = [...new Set([...Object.values(PARK), ...S.custom.map(c => c.p).filter(Boolean)])];
   let h = `<button type="button" data-v="">未定</button>`, lastM = 0;
-  for (const g of GAMES) {
+  h += `<form class="pnew" id="pnew" autocomplete="off"><input name="d" type="date" aria-label="試合の日付" value="${esc(custom)}"><input name="p" placeholder="場所" aria-label="場所" list="pnew-l" enterkeyhint="done"><datalist id="pnew-l">${parks.map(x => `<option value="${esc(x)}">`).join('')}</datalist><button class="btn b-y">決定</button></form>`;
+  for (const g of all) {
     if (g.m !== lastM) { h += `<div class="pm">${g.m}月</div>`; lastM = g.m; }
     h += `<button type="button" data-v="${g.v}"${g.v === selV ? ' class="sel" aria-current="true"' : ''}>${esc(g.label)}</button>`;
   }
   if (custom) h += `<div class="pm">日程外</div><button type="button" data-v="${esc(custom)}" class="sel" aria-current="true">${esc(gdText(custom))}</button>`;
-  h += `<button type="button" class="ex" data-v="__date">日付を入れる…</button>`;
   open(`<h2>${esc(title)}</h2><div class="plist" id="plist">${h}</div><div class="mact"><button type="button" class="btn b-g" data-close>やめる</button></div>`);
   const pl = $('plist'), sel = pl.querySelector('.sel');
   if (sel) { pl.scrollTop = sel.offsetTop - pl.clientHeight / 2 + sel.offsetHeight / 2; sel.focus({ preventScroll: true }); }
   pl.onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; const v = b.dataset.v; close();
     if (v === '__date') dateForm(title, custom, onPick); else onPick(v); };
+  const nf = $('pnew');
+  nf.onsubmit = e => { e.preventDefault(); const d = nf.d.value, pl = nf.p.value.trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) { nf.d.focus(); toast('日付を入れてください'); return; }
+    close();
+    if (pl || !gameOf(d)) run(() => db.doc('games/g' + d.replace(/-/g, '')).set({ date: d, place: pl }));
+    onPick(d); };
 }
 function dateForm(title, cur, onSave) {
   open(`<h2>${esc(title)}</h2><form id="f"><div class="f"><label for="u-d">日程にない日の日付</label><input id="u-d" name="d" type="date" value="${esc(cur)}"></div>
@@ -590,6 +610,7 @@ async function connect() {
     S.records = s.docs.map(d => { const x = d.data() || {}; return { id: d.id, at: num(x.at), game: str(x.game), rows: Array.isArray(x.rows) ? x.rows.filter(r => r && typeof r === 'object').map(r => ({ name: str(r.name), holder: str(r.holder) || '未設定' })) : [] }; });
     render();
   }, () => {});
+  db.collection('games').onSnapshot(s => { S.custom = s.docs.map(d => d.data() || {}).filter(x => /^\d{4}-\d{2}-\d{2}$/.test(str(x.date))).map(x => ({ v: str(x.date), p: str(x.place) })); render(); }, () => {});
   db.doc('config/game').onSnapshot(s => { const d = s.data() || {}; S.game = { date: str(d.date), vs: str(d.vs), venue: str(d.venue) }; settle('game', s); }, fail);
 }
 render();
