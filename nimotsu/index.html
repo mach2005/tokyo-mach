@@ -49,6 +49,13 @@ main{max-width:640px;margin:0 auto;padding:0 0 24px}
 .pl{color:var(--blue)}
 .pl.com{color:var(--sub);font-weight:400}
 .lp [data-lp]{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;cursor:pointer}
+[data-lp].press.ready{background:color-mix(in srgb,var(--y) 60%,transparent)}
+.tbl .row.ed{background:color-mix(in srgb,var(--y) 14%,transparent)}
+.inl{grid-column:1/4;display:flex;align-items:center;gap:6px;margin:0;min-width:0}
+.inl label{font-size:.7rem;color:var(--sub);font-weight:700;white-space:nowrap}
+.inl input{flex:1;min-width:0;min-height:32px;font-size:16px;font-weight:700;border-radius:6px;border:2px solid var(--y);background:var(--card);color:var(--ink);padding:2px 8px}
+.addrow{display:block;width:100%;border:0;border-top:1px solid var(--line);background:transparent;color:var(--ink);font:inherit;font-weight:700;font-size:.95rem;padding:10px;cursor:pointer}
+.addrow:hover{background:var(--soft)}
 [data-lp].press{background:color-mix(in srgb,var(--y) 30%,transparent);border-radius:4px}
 .nm .hand{display:block;font-size:.72rem;color:var(--blue);font-weight:700}
 .arw{color:var(--sub);text-align:center;font-size:.8rem}
@@ -303,7 +310,9 @@ async function run(fn, okMsg) {
 const addLog = text => db.collection('log').add({ at: Date.now(), who: '', text });
 
 /* ---------- 描画 ---------- */
-function render() {
+function render(force) {
+  // 表の中で書き換えている間は描き直さない（入力が消えないように）。終わったら描き直す
+  if (inl && force !== true) return;
   const g = S.game;
   const gi = gameIso();
   $('gameText').textContent = !S.ready.game ? '読み込み中…' : gi ? (gameLabel(gi) || gdText(gi) + '（日程外）') : ([g.date, g.vs ? 'vs ' + g.vs : '', g.venue].filter(Boolean).join('　') || '未定');
@@ -316,7 +325,8 @@ function render() {
   if (db && !canWrite) h += '<div class="notice" style="border-left-color:var(--blue)">閲覧のみです。変更するには、持ち主に「参加者」以上にしてもらってください。</div>';
   h += `<div class="tbl"><div class="row th"><span>場所</span><span>種類</span><span>道具</span><span>持ち主</span><span><button class="sort${sortByDate ? ' on' : ''}" data-act="sort" aria-pressed="${sortByDate}" title="日付の早い順に並べる">次の試合${sortByDate ? '▲' : '⇅'}</button></span></div>`;
   const cats = [...new Set(S.items.map(catOf))];
-  h += S.items.length ? (sortByDate ? sorted().map(i => rowHtml(i, w)).join('') : cats.map(c => S.items.filter(i => catOf(i) === c).map(i => rowHtml(i, w)).join('')).join('')) : `<div class="empty">${S.ready.items ? 'まだ道具がありません。下の「編集」から追加' : '読み込み中…'}</div>`;
+  h += S.items.length ? (sortByDate ? sorted().map(i => rowHtml(i, w)).join('') : cats.map(c => S.items.filter(i => catOf(i) === c).map(i => rowHtml(i, w)).join('')).join('')) : `<div class="empty">${S.ready.items ? 'まだ道具がありません。下の「＋ 道具を追加」から' : '読み込み中…'}</div>`;
+  if (w) h += (inl && inl.id === NEW ? inlRow(null, '<span></span><span></span>') : '') + '<button class="addrow" data-act="addRow">＋ 道具を追加</button>';
   h += '</div>';
   // 持ち主ごと
   const by = {};
@@ -331,7 +341,7 @@ function render() {
     return `<details class="rec" data-rec="${esc(r.id)}"${recOpen === r.id ? ' open' : ''}><summary>${esc(fmtAt(r.at))}<small>${g ? '試合：' + esc(g) + '　' : ''}${r.rows.length}件</small></summary>${whoHtml(Object.keys(b2).map(k => [k, b2[k]]))}</details>`;
   }).join('')}</div>`;
   if (w) h += `<details id="ed"${editOpen ? ' open' : ''}><summary>編集（道具・メンバー）</summary>
-    <div class="sec"><h3>道具</h3><button class="btn b-y" data-act="addItem" style="width:100%">＋ 道具を追加</button><p style="font-size:.8rem;color:var(--sub);margin:6px 0 0">編集を開いている間、表の道具名の横に ✎ が出ます。名前・数の変更や削除ができます。場所・種類・道具名は、表のマスを長押ししても書き換えられます</p></div>
+    <div class="sec"><h3>道具</h3><p style="font-size:.8rem;color:var(--sub);margin:0">編集を開いている間、表の道具名の横に ✎ が出ます。数・単位・備考の変更や削除ができます。場所・種類・道具名は表のマスを長押しすると、その場で書き換えられます。追加は表の一番下の「＋ 道具を追加」から</p></div>
     <div class="sec"><h3>メンバー</h3><div class="chips">${chips(S.members, 'members')}</div><form class="add" data-form="members"><input name="v" placeholder="名前を追加" required aria-label="名前"><button class="btn b-y" style="flex:none;padding:0 16px">追加</button></form></div>
   </details>`;
   view.innerHTML = h;
@@ -352,6 +362,7 @@ function rowHtml(i, w) {
   const hand = '';
   const gt = gdText(i.useDate);
   const gd = `<button class="gd${gt ? '' : ' none'}" data-act="useDate" data-id="${esc(i.id)}" aria-label="${esc(i.name)} を持っていく試合：${gt || '未定'}" title="${esc(gameLabel(i.useDate))}"${dis}>${gt || '未定'}</button>`;
+  if (inl && inl.id === i.id) return inlRow(i, nowSel + gd);
   return `<div class="row"><span class="pl${i.place ? '' : ' com'}" data-lp="place" data-id="${esc(i.id)}">${esc(i.place || '共通')}</span><span class="gn" data-lp="cat" data-id="${esc(i.id)}">${esc(catOf(i))}</span><div class="nm" data-lp="name" data-id="${esc(i.id)}">${esc(i.name)}${i.note ? `<span class="ns">※${esc(i.note)}</span>` : ''}${qtyText(i) ? `<small>${esc(qtyText(i))}</small>` : ''}${w && editOpen ? `<button class="edit" data-act="editItem" data-id="${esc(i.id)}" aria-label="${esc(i.name)} を編集">✎</button>` : ''}${hand}</div>${nowSel}${gd}</div>`;
 }
 
@@ -460,40 +471,72 @@ view.addEventListener('submit', e => {
 });
 /* ---------- 長押しで場所・種類・道具名を書き換える ---------- */
 const LP = { place: ['場所', '空欄＝共通'], cat: ['種類', '例：太鼓'], name: ['道具の名前', ''] };
-let lpTimer = 0, lpCell = null, lpXY = null, lpFired = false;
-const lpCancel = () => { clearTimeout(lpTimer); if (lpCell) lpCell.classList.remove('press'); lpCell = null; lpXY = null; };
+let lpTimer = 0, lpCell = null, lpXY = null, lpFired = false, lpReady = false;
+const lpCancel = () => { clearTimeout(lpTimer); if (lpCell) lpCell.classList.remove('press', 'ready'); lpCell = null; lpXY = null; lpReady = false; };
+// 0.5秒たったら色を濃くし、指を離した瞬間に入力欄を開く（スマホでキーボードがすぐ出るように）
+const lpOpen = e => {
+  const c = lpCell; lpCancel(); lpFired = true; setTimeout(() => { lpFired = false; }, 400);
+  if (e && e.cancelable) e.preventDefault();
+  startInline(c.dataset.id, c.dataset.lp);
+};
 view.addEventListener('pointerdown', e => {
   lpFired = false;
   const c = e.target.closest('[data-lp]');
   if (!c || !(db && canWrite) || e.target.closest('button,select') || (e.pointerType === 'mouse' && e.button !== 0)) return;
-  lpCancel(); lpFired = false; lpCell = c; lpXY = [e.clientX, e.clientY]; c.classList.add('press');
-  lpTimer = setTimeout(() => { const id = c.dataset.id, key = c.dataset.lp; lpCancel(); lpFired = true; textForm(id, key); }, 500);
+  lpCancel(); lpCell = c; lpXY = [e.clientX, e.clientY]; c.classList.add('press');
+  lpTimer = setTimeout(() => { if (lpCell !== c) return; lpReady = true; c.classList.add('ready'); if (navigator.vibrate) try { navigator.vibrate(15); } catch (x) {} }, 500);
 });
-view.addEventListener('pointermove', e => { if (lpXY && Math.hypot(e.clientX - lpXY[0], e.clientY - lpXY[1]) > 10) lpCancel(); });
-['pointerup', 'pointercancel', 'pointerleave'].forEach(t => view.addEventListener(t, lpCancel));
-// 長押しのあとにクリックが来ない端末もあるので、離して少したったら元に戻す
-view.addEventListener('pointerup', () => { if (lpFired) setTimeout(() => { lpFired = false; }, 400); });
+view.addEventListener('pointermove', e => { if (lpXY && !lpReady && Math.hypot(e.clientX - lpXY[0], e.clientY - lpXY[1]) > 10) lpCancel(); });
+view.addEventListener('pointerup', e => { if (lpReady && lpCell) lpOpen(e); else lpCancel(); });
+view.addEventListener('pointercancel', () => { if (lpReady && lpCell) lpOpen(); else lpCancel(); });
+view.addEventListener('pointerleave', () => { if (!lpReady) lpCancel(); });
 view.addEventListener('scroll', lpCancel, true);
-view.addEventListener('contextmenu', e => { if (db && canWrite && e.target.closest('[data-lp]')) e.preventDefault(); });
+view.addEventListener('contextmenu', e => { if (db && canWrite && e.target.closest('[data-lp]')) { e.preventDefault(); if (lpCell) { lpReady = true; lpCell.classList.add('ready'); } } });
 // 長押しのあとに続く「クリック」は無視する
 view.addEventListener('click', e => { if (lpFired) { lpFired = false; e.stopPropagation(); e.preventDefault(); } }, true);
-function textForm(id, key) {
-  const it = S.items.find(x => x.id === id); if (!it || !LP[key]) return;
-  const [label, ph] = LP[key];
-  const list = key === 'place' ? [...new Set([...S.items.map(i => i.place).filter(Boolean), 'エスコン', '仙台', '福岡', '関東'])]
-    : key === 'cat' ? [...new Set(S.items.map(i => i.cat).filter(Boolean))] : [];
-  open(`<h2>${esc(label)}を書き換える</h2><form id="f"><div class="f"><label for="t-v">${esc(fullName(it))}</label><input id="t-v" name="v" value="${esc(it[key])}" placeholder="${esc(ph)}"${key === 'name' ? ' required' : ''}${list.length ? ' list="t-l"' : ''} autocomplete="off">${list.length ? `<datalist id="t-l">${list.map(c => `<option value="${esc(c)}">`).join('')}</datalist>` : ''}</div>
-    <div class="mact"><button type="button" class="btn b-g" data-close>やめる</button><button class="btn b-y">保存</button></div></form>`);
-  const f = $('f'); setTimeout(() => { f.v.focus(); f.v.select(); }, 50);
-  f.onsubmit = e => { e.preventDefault(); const v = f.v.value.trim(); if (key === 'name' && !v) return; close();
-    if (v === it[key]) return;
-    run(async () => { await db.doc('items/' + it.id).update({ [key]: v }); await addLog(`${it.name}：${label}を「${v || (key === 'place' ? '共通' : 'その他')}」に`); }, '保存しました'); };
+
+/* ---------- 表の中で書き換える（長押し・追加） ---------- */
+const NEW = '__new';
+let inl = null; // { id, key, v }
+const lpList = key => key === 'place' ? [...new Set([...S.items.map(i => i.place).filter(Boolean), 'エスコン', '仙台', '福岡', '関東'])]
+  : key === 'cat' ? [...new Set(S.items.map(i => i.cat).filter(Boolean))] : [];
+function inlRow(it, rest) {
+  const key = inl.key, [label, ph] = LP[key], list = lpList(key);
+  return `<div class="row ed"><form class="inl" id="inlf" autocomplete="off"><label for="inl">${it ? esc(label.replace('道具の名前', '道具')) : '追加'}</label><input id="inl" value="${esc(inl.v)}" placeholder="${esc(it ? ph : '道具の名前')}" enterkeyhint="done"${list.length ? ' list="inl-l"' : ''}>${list.length ? `<datalist id="inl-l">${list.map(c => `<option value="${esc(c)}">`).join('')}</datalist>` : ''}</form>${rest}</div>`;
+}
+function startInline(id, key) {
+  if (!(db && canWrite) || !LP[key]) return;
+  const it = id === NEW ? null : S.items.find(x => x.id === id); if (id !== NEW && !it) return;
+  if (inl) finishInline(true);
+  inl = { id, key, v: it ? it[key] : '' };
+  render(true);
+  const inp = $('inl'); if (!inp) { inl = null; render(); return; }
+  inp.focus(); try { inp.select(); } catch (x) {}
+  inp.addEventListener('blur', () => finishInline(true));
+  inp.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); finishInline(false); } });
+  $('inlf').addEventListener('submit', e => { e.preventDefault(); finishInline(true); });
+}
+function finishInline(save) {
+  if (!inl) return;
+  const x = inl, inp = $('inl'), v = inp ? inp.value.trim() : '';
+  inl = null; render();
+  if (!save) return;
+  if (x.id === NEW) {
+    if (!v) return;
+    run(async () => { await db.collection('items').doc().set({ name: v, qty: 1, unit: '', cat: '', place: '', note: '', holder: '', location: '', next: '', useDate: '', brought: false, status: 'good', created: Date.now() }); await addLog(`道具「${v}」を追加`); }, '追加しました');
+    return;
+  }
+  const it = S.items.find(i => i.id === x.id); if (!it) return;
+  if ((x.key === 'name' && !v) || v === it[x.key]) return;
+  const label = LP[x.key][0];
+  run(async () => { await db.doc('items/' + it.id).update({ [x.key]: v }); await addLog(`${it.name}：${label}を「${v || (x.key === 'place' ? '共通' : 'その他')}」に`); }, '保存しました');
 }
 view.addEventListener('click', async e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const act = b.dataset.act;
   if (act === 'sort') { sortByDate = !sortByDate; render(); return; }
   if (act === 'useDate') { const it = S.items.find(x => x.id === b.dataset.id); if (it) pickGame(fullName(it), it.useDate, v => saveUse(it, v)); return; }
+  if (act === 'addRow') { startInline(NEW, 'name'); return; }
   if (act === 'addItem') itemForm();
   if (act === 'editItem') { const it = S.items.find(x => x.id === b.dataset.id); if (it) itemForm(it); }
   if (act === 'del') {
