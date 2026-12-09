@@ -35,11 +35,14 @@ main{max-width:640px;margin:0 auto;padding:0 0 24px}
 .stat.b{background:color-mix(in srgb,var(--blue) 14%,transparent);color:var(--blue)}
 .stat.ok{background:color-mix(in srgb,#1e8e3e 14%,transparent);color:light-dark(#1e8e3e,#4cd27a)}
 .tbl{margin:12px 12px 0;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
-.row{display:grid;grid-template-columns:44px 42px minmax(0,1fr) 72px 60px;align-items:center;gap:3px;padding:2px 6px 2px 8px;border-top:1px solid var(--line)}
+.row{display:grid;grid-template-columns:44px minmax(0,1.15fr) minmax(0,1fr) 72px 60px;align-items:center;gap:3px;padding:2px 6px 2px 8px;border-top:1px solid var(--line)}
 .tbl .row:not(.th):nth-child(odd){background:color-mix(in srgb,var(--soft) 45%,transparent)}
 .row:first-child{border-top:0}
 .row.th{min-height:0;padding-block:6px;line-height:1.2;background:var(--soft);font-size:.75rem;color:var(--sub);font-weight:700}
 .nm{font-weight:700;font-size:.95rem;line-height:1.25;overflow-wrap:anywhere}
+.nm.cont{color:var(--sub);font-weight:400;font-size:.8rem}
+.nn{font-size:.85rem;line-height:1.25;overflow-wrap:anywhere;min-height:1.25em}
+.nn small{color:var(--sub);margin-left:3px;white-space:nowrap}
 .nm small{font-weight:400;color:var(--sub);margin-left:4px;white-space:nowrap}
 .nm .ns{font-weight:400;font-size:.85em}
 .nm small.note{display:block;margin:0;white-space:normal;font-size:.72rem;line-height:1.3}
@@ -308,7 +311,16 @@ const todayIso = () => { const t = new Date(); return `${t.getFullYear()}-${Stri
 const nearestGame = () => { const t = todayIso(); return (GAMES.find(g => g.v >= t) || GAMES[GAMES.length - 1]).v; };
 const qtyText = i => num(i.qty) > 1 ? '×' + num(i.qty) + i.unit : '';
 const catOf = i => i.cat || 'その他';
-const fullName = i => i.name + (i.note ? '※' + i.note : '');
+const fullName = i => i.name + (i.inner ? `（${i.inner}）` : '') + (i.note ? '※' + i.note : '');
+// 同じ道具（袋・セット）の物は並べて出す。中身の入っていない行（本体）を先に
+const grouped = () => { const o = new Map(); S.items.forEach(i => { if (!o.has(i.name)) o.set(i.name, o.size); }); return [...S.items].sort((a, b) => o.get(a.name) - o.get(b.name) || (a.inner ? 1 : 0) - (b.inner ? 1 : 0)); };
+// 道具ごとにまとめる（key を付けると、持ち主などでさらに分ける）
+const bySet = (xs, key) => { const m = new Map(); xs.forEach(i => { const k = i.name + '\u0001' + (key ? key(i) : ''); if (!m.has(k)) m.set(k, []); m.get(k).push(i); }); return [...m.values()]; };
+// まとめた物の書き方：その道具の全部なら「仙台グッズ」だけ、一部なら「仙台グッズ（ガムテープ×2個、ゴミ袋×17枚）」
+const setText = xs => { const all = S.items.filter(i => i.name === xs[0].name);
+  if (all.length === 1 && !xs[0].inner) return fullName(xs[0]) + qtyText(xs[0]);
+  if (xs.length === all.length) return xs[0].name;
+  return xs[0].name + '（' + xs.map(i => (i.inner || '本体') + qtyText(i)).join('、') + '）'; };
 let sortByDate = false; // 「次の試合」の見出しで切り替え（この端末だけ）
 const gdText = v => { const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(v); return m ? `${+m[1]}/${+m[2]}` : ''; };
 const sorted = () => sortByDate ? [...S.items].sort((a, b) => (a.useDate ? 0 : 1) - (b.useDate ? 0 : 1) || (a.useDate < b.useDate ? -1 : a.useDate > b.useDate ? 1 : 0) || a.created - b.created) : S.items;
@@ -339,14 +351,14 @@ function render(force) {
   if (status === 'slow') h += '<div class="notice">共有データにまだつながりません。通信を確かめてください。</div>';
   if (status === 'off') h += '<div class="notice">共有データを使えません。パスワードを入れて開き直してください。</div>';
   if (db && !canWrite) h += '<div class="notice" style="border-left-color:var(--blue)">閲覧のみです。変更するには、持ち主に「参加者」以上にしてもらってください。</div>';
-  h += `<div class="tbl"><div class="row th"><span>場所</span><span>種類</span><span>道具</span><span>持ち主</span><span><button class="sort${sortByDate ? ' on' : ''}" data-act="sort" aria-pressed="${sortByDate}" title="日付の早い順に並べる">次の試合${sortByDate ? '▲' : '⇅'}</button></span></div>`;
-  const cats = [...new Set(S.items.map(catOf))];
-  h += S.items.length ? (sortByDate ? sorted().map(i => rowHtml(i, w)).join('') : cats.map(c => S.items.filter(i => catOf(i) === c).map(i => rowHtml(i, w)).join('')).join('')) : `<div class="empty">${S.ready.items ? 'まだ道具がありません。下の「＋ 道具を追加」から' : '読み込み中…'}</div>`;
-  if (w) h += (inl && inl.id === NEW ? `<div class="row ed"><span class="pl com"></span><span class="gn"></span>${inlCell('nm')}<span></span><span></span></div>` : '') + '<button class="addrow" data-act="addRow">＋ 道具を追加</button>';
+  h += `<div class="tbl"><div class="row th"><span>場所</span><span>道具</span><span>中身</span><span>持ち主</span><span><button class="sort${sortByDate ? ' on' : ''}" data-act="sort" aria-pressed="${sortByDate}" title="日付の早い順に並べる">次の試合${sortByDate ? '▲' : '⇅'}</button></span></div>`;
+  const rl = sortByDate ? sorted() : grouped();
+  h += S.items.length ? rl.map((i, k) => rowHtml(i, w, k > 0 && rl[k - 1].name === i.name)).join('') : `<div class="empty">${S.ready.items ? 'まだ道具がありません。下の「＋ 道具を追加」から' : '読み込み中…'}</div>`;
+  if (w) h += (inl && inl.id === NEW ? `<div class="row ed"><span class="pl com"></span>${inlCell('nm')}<span></span><span></span><span></span></div>` : '') + '<button class="addrow" data-act="addRow">＋ 道具を追加</button>';
   h += '</div>';
   // 持ち主ごと
   const by = {};
-  S.items.forEach(i => { const k = nowOf(i); (by[k] = by[k] || []).push(fullName(i) + (i.place ? `（${i.place}）` : '')); });
+  bySet(grouped(), nowOf).forEach(xs => { const k = nowOf(xs[0]); (by[k] = by[k] || []).push(setText(xs) + (xs[0].place ? `（${xs[0].place}）` : '')); });
   const keys = [...S.members.filter(m => by[m]), ...Object.keys(by).filter(k => !S.members.includes(k))];
   if (keys.length) h += `<h2>持ち主ごと</h2>${whoHtml(keys.map(k => [k, by[k]]))}`;
   if (S.items.length) h += `<div class="btns"><button class="btn b-line" data-act="line">LINE用にコピー</button>${w ? '<button class="btn b-k" data-act="record">持ち主を記録</button>' : ''}</div>`;
@@ -357,7 +369,7 @@ function render(force) {
     return `<details class="rec" data-rec="${esc(r.id)}"${recOpen === r.id ? ' open' : ''}><summary>${esc(fmtAt(r.at))}<small>${g ? '試合：' + esc(g) + '　' : ''}${r.rows.length}件</small></summary>${whoHtml(Object.keys(b2).map(k => [k, b2[k]]))}</details>`;
   }).join('')}</div>`;
   if (w) h += `<details id="ed"${editOpen ? ' open' : ''}><summary>編集（道具・メンバー）</summary>
-    <div class="sec"><h3>道具</h3><p style="font-size:.8rem;color:var(--sub);margin:0">編集を開いている間、表の道具名の横に ✎ が出ます。数・単位・備考の変更や削除ができます。場所・種類・道具名は表のマスを長押しすると、その場で書き換えられます。追加は表の一番下の「＋ 道具を追加」から</p></div>
+    <div class="sec"><h3>道具</h3><p style="font-size:.8rem;color:var(--sub);margin:0">編集を開いている間、表の道具名の横に ✎ が出ます。数・単位・備考の変更や削除ができます。場所・道具名・中身は表のマスを長押しすると、その場で書き換えられます。追加は表の一番下の「＋ 道具を追加」から</p></div>
     <div class="sec"><h3>メンバー</h3><div class="chips">${chips(S.members, 'members')}</div><form class="add" data-form="members"><input name="v" placeholder="名前を追加" required aria-label="名前"><button class="btn b-y" style="flex:none;padding:0 16px">追加</button></form></div>
   </details>`;
   view.innerHTML = h;
@@ -368,7 +380,7 @@ function render(force) {
 const whoHtml = list => `<div class="who">${list.map(([k, names]) => `<div><b>${esc(k)}</b><ul>${names.map(n => `<li>${esc(n)}</li>`).join('')}</ul></div>`).join('')}</div>`;
 const fmtAt = t => { const d = new Date(t); return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}(${WD[d.getDay()]}) ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const chips = (arr, key) => arr.map((m, k) => `<span class="chip">${esc(m)}<button data-act="del" data-key="${key}" data-k="${k}" aria-label="${esc(m)}を削除">×</button></span>`).join('') || '<span style="color:var(--sub);font-size:.85rem">まだありません</span>';
-function rowHtml(i, w) {
+function rowHtml(i, w, cont) {
   const dis = w ? '' : ' disabled';
   const nk = nowKey(i);
   const nowSel = `<select data-now="${esc(i.id)}" aria-label="${esc(i.name)} の持ち主"${dis}>
@@ -379,7 +391,8 @@ function rowHtml(i, w) {
   const gt = gdText(i.useDate);
   const gd = `<button class="gd${gt ? '' : ' none'}" data-act="useDate" data-id="${esc(i.id)}" aria-label="${esc(i.name)} を持っていく試合：${gt || '未定'}" title="${esc(gameLabel(i.useDate))}"${dis}>${gt || '未定'}</button>`;
   const ek = inl && inl.id === i.id ? inl.key : '';
-  return `<div class="row${ek ? ' ed' : ''}">${ek === 'place' ? inlCell('pl') : `<span class="pl${i.place ? '' : ' com'}" data-lp="place" data-id="${esc(i.id)}">${esc(i.place || '共通')}</span>`}${ek === 'cat' ? inlCell('gn') : `<span class="gn" data-lp="cat" data-id="${esc(i.id)}">${esc(catOf(i))}</span>`}${ek === 'name' ? inlCell('nm') : `<div class="nm" data-lp="name" data-id="${esc(i.id)}">${esc(i.name)}${i.note ? `<span class="ns">※${esc(i.note)}</span>` : ''}${qtyText(i) ? `<small>${esc(qtyText(i))}</small>` : ''}${w && editOpen ? `<button class="edit" data-act="editItem" data-id="${esc(i.id)}" aria-label="${esc(i.name)} を編集">✎</button>` : ''}${hand}</div>`}${nowSel}${gd}</div>`;
+  const qn = qtyText(i) ? `<small>${esc(qtyText(i))}</small>` : '';
+  return `<div class="row${ek ? ' ed' : ''}">${ek === 'place' ? inlCell('pl') : `<span class="pl${i.place ? '' : ' com'}" data-lp="place" data-id="${esc(i.id)}">${esc(i.place || '共通')}</span>`}${ek === 'name' ? inlCell('nm') : `<div class="nm${cont ? ' cont' : ''}" data-lp="name" data-id="${esc(i.id)}">${esc(i.name)}${i.note ? `<span class="ns">※${esc(i.note)}</span>` : ''}${i.inner ? '' : qn}${w && editOpen ? `<button class="edit" data-act="editItem" data-id="${esc(i.id)}" aria-label="${esc(fullName(i))} を編集">✎</button>` : ''}${hand}</div>`}${ek === 'inner' ? inlCell('nn') : `<div class="nn" data-lp="inner" data-id="${esc(i.id)}">${esc(i.inner)}${i.inner ? qn : ''}</div>`}${nowSel}${gd}</div>`;
 }
 
 /* ---------- ダイアログ ---------- */
@@ -442,17 +455,17 @@ function itemForm(it) {
   const places = [...new Set([...S.items.map(i => i.place).filter(Boolean), 'エスコン', '仙台', '福岡', '関東'])];
   open(`<h2>${isNew ? '道具を追加' : '道具を編集'}</h2><form id="f">
     <div class="f"><label for="i-n">道具の名前</label><input id="i-n" name="nm" value="${esc(it ? it.name : '')}" required></div>
-    <div class="row2"><div class="f"><label for="i-c">種類</label><input id="i-c" name="cat" list="i-cl" value="${esc(it ? it.cat : '')}" placeholder="例：太鼓"><datalist id="i-cl">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist></div>
+    <div class="row2"><div class="f"><label for="i-c">中身</label><input id="i-c" name="inner" value="${esc(it ? it.inner : '')}" placeholder="例：ガムテープ（空欄＝本体）"></div>
     <div class="row2"><div class="f"><label for="i-q">数</label><input id="i-q" name="qty" type="number" min="1" inputmode="numeric" value="${esc(it ? num(it.qty) || 1 : 1)}"></div>
     <div class="f"><label for="i-u">単位</label><input id="i-u" name="unit" value="${esc(it ? it.unit : '')}" placeholder="本"></div></div></div>
     <div class="f"><label for="i-p">場所</label><input id="i-p" name="place" list="i-pl" value="${esc(it ? it.place : '')}" placeholder="例：仙台・エスコン（空欄＝共通）"><datalist id="i-pl">${places.map(c => `<option value="${esc(c)}">`).join('')}</datalist></div>
     <div class="f"><label for="i-o">備考</label><input id="i-o" name="note" value="${esc(it ? it.note : '')}"></div>
     <div class="mact">${isNew ? '' : '<button type="button" class="btn b-r" id="del">削除</button>'}<button type="button" class="btn b-g" data-close>やめる</button><button class="btn b-y">保存</button></div></form>`);
   const f = $('f');
-  f.onsubmit = e => { e.preventDefault(); const name = f.nm.value.trim(), qty = Math.max(1, parseInt(f.qty.value, 10) || 1), unit = f.unit.value.trim(), cat = f.cat.value.trim(), place = f.place.value.trim(), note = f.note.value.trim(); if (!name) return; close();
+  f.onsubmit = e => { e.preventDefault(); const name = f.nm.value.trim(), qty = Math.max(1, parseInt(f.qty.value, 10) || 1), unit = f.unit.value.trim(), inner = f.inner.value.trim(), place = f.place.value.trim(), note = f.note.value.trim(); if (!name) return; close();
     run(async () => {
-      if (isNew) { await db.collection('items').doc().set({ name, qty, unit, cat, place, note, holder: '', location: '', next: '', useDate: '', brought: false, status: 'good', created: Date.now() }); await addLog(`道具「${name}」を追加`); }
-      else { await db.doc('items/' + it.id).update({ name, qty, unit, cat, place, note }); await addLog(`道具「${name}」を編集`); }
+      if (isNew) { await db.collection('items').doc().set({ name, inner, qty, unit, cat: '', place, note, holder: '', location: '', next: '', useDate: '', brought: false, status: 'good', created: Date.now() }); await addLog(`道具「${name}」を追加`); }
+      else { await db.doc('items/' + it.id).update({ name, inner, qty, unit, place, note }); await addLog(`道具「${name}」を編集`); }
     }, '保存しました'); };
   if ($('del')) $('del').onclick = async () => { if (!(await ask(`「${it.name}」を削除しますか？`, '', '削除する', true))) return;
     run(async () => { await db.doc('items/' + it.id).delete(); await addLog(`道具「${it.name}」を削除`); }, '削除しました'); };
@@ -467,8 +480,8 @@ function lineGame() {
 }
 function lineText() {
   const gi = lineGame(); if (!gi) return '';
-  const list = S.items.filter(i => i.useDate === gi);
-  return `【次の試合】${gameLabel(gi) || gdText(gi)}\n` + (list.length ? list.map(i => `・${fullName(i)}${qtyText(i)}：${nowOf(i)}`).join('\n') : '・持っていく荷物はまだ決まっていません');
+  const list = grouped().filter(i => i.useDate === gi);
+  return `【次の試合】${gameLabel(gi) || gdText(gi)}\n` + (list.length ? bySet(list, nowOf).map(xs => `・${setText(xs)}：${nowOf(xs[0])}`).join('\n') : '・持っていく荷物はまだ決まっていません');
 }
 function lineCopy() {
   const text = lineText();
@@ -502,8 +515,8 @@ view.addEventListener('submit', e => {
   if (S[key].includes(v)) { toast('すでにあります'); return; }
   run(() => db.doc('config/main').set({ members: S.members, locations: S.locations, [key]: [...S[key], v] }), '追加しました');
 });
-/* ---------- 長押しで場所・種類・道具名を書き換える ---------- */
-const LP = { place: ['場所', '空欄＝共通'], cat: ['種類', '例：太鼓'], name: ['道具の名前', ''] };
+/* ---------- 長押しで場所・道具名・中身を書き換える ---------- */
+const LP = { place: ['場所', '空欄＝共通'], name: ['道具の名前', ''], inner: ['中身', ''] };
 let lpTimer = 0, lpCell = null, lpXY = null, lpFired = false, lpReady = false;
 const lpCancel = () => { clearTimeout(lpTimer); if (lpCell) lpCell.classList.remove('press', 'ready'); lpCell = null; lpXY = null; lpReady = false; };
 // 0.5秒たったら色を濃くし、指を離した瞬間に入力欄を開く（スマホでキーボードがすぐ出るように）
@@ -540,7 +553,7 @@ view.addEventListener('click', e => { if (lpFired) { lpFired = false; e.stopProp
 const NEW = '__new';
 let inl = null; // { id, key, v }
 const lpList = key => key === 'place' ? [...new Set([...S.items.map(i => i.place).filter(Boolean), 'エスコン', '仙台', '福岡', '関東'])]
-  : key === 'cat' ? [...new Set(S.items.map(i => i.cat).filter(Boolean))] : [];
+  : key === 'name' ? [...new Set(S.items.map(i => i.name).filter(Boolean))] : [];
 // 押したマスそのものを、同じ大きさの入力欄に置きかえる（cls＝そのマスの文字の大きさ）
 function inlCell(cls) {
   const key = inl.key, list = lpList(key), ph = inl.id === NEW ? '道具の名前' : key === 'place' ? '共通' : '';
@@ -569,13 +582,13 @@ function finishInline(save) {
   if (!save) return;
   if (x.id === NEW) {
     if (!v) return;
-    run(async () => { await db.collection('items').doc().set({ name: v, qty: 1, unit: '', cat: '', place: '', note: '', holder: '', location: '', next: '', useDate: '', brought: false, status: 'good', created: Date.now() }); await addLog(`道具「${v}」を追加`); }, '追加しました');
+    run(async () => { await db.collection('items').doc().set({ name: v, inner: '', qty: 1, unit: '', cat: '', place: '', note: '', holder: '', location: '', next: '', useDate: '', brought: false, status: 'good', created: Date.now() }); await addLog(`道具「${v}」を追加`); }, '追加しました');
     return;
   }
   const it = S.items.find(i => i.id === x.id); if (!it) return;
   if ((x.key === 'name' && !v) || v === it[x.key]) return;
   const label = LP[x.key][0];
-  run(async () => { await db.doc('items/' + it.id).update({ [x.key]: v }); await addLog(`${it.name}：${label}を「${v || (x.key === 'place' ? '共通' : 'その他')}」に`); }, '保存しました');
+  run(async () => { await db.doc('items/' + it.id).update({ [x.key]: v }); await addLog(`${fullName(it)}：${label}を「${v || (x.key === 'place' ? '共通' : '空欄')}」に`); }, '保存しました');
 }
 view.addEventListener('click', async e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
@@ -615,7 +628,7 @@ async function connect() {
   const settle = (k, snap) => { S.ready[k] = true; if (!snap.metadata.fromCache && Object.values(S.ready).every(Boolean)) { clearTimeout(slow); status = 'ok'; } render(); };
   const fail = () => { clearTimeout(slow); status = 'slow'; render(); };
   db.collection('items').onSnapshot(s => {
-    S.items = s.docs.map(d => { const x = d.data() || {}; return { id: d.id, name: str(x.name), qty: num(x.qty), unit: str(x.unit), cat: str(x.cat), place: str(x.place), note: str(x.note), holder: str(x.holder), location: str(x.location), next: str(x.next), useDate: /^\d{4}-\d{2}-\d{2}$/.test(str(x.useDate)) ? x.useDate : '', brought: x.brought === true, created: num(x.created) }; }).sort((a, b) => a.created - b.created);
+    S.items = s.docs.map(d => { const x = d.data() || {}; return { id: d.id, name: str(x.name), inner: str(x.inner), qty: num(x.qty), unit: str(x.unit), cat: str(x.cat), place: str(x.place), note: str(x.note), holder: str(x.holder), location: str(x.location), next: str(x.next), useDate: /^\d{4}-\d{2}-\d{2}$/.test(str(x.useDate)) ? x.useDate : '', brought: x.brought === true, created: num(x.created) }; }).sort((a, b) => a.created - b.created);
     settle('items', s);
   }, fail);
   db.doc('config/main').onSnapshot(s => { const d = s.data() || {}; S.members = clean(d.members); S.locations = clean(d.locations); settle('config', s); }, fail);
