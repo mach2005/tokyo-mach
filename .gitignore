@@ -38,3 +38,6 @@ $RECYCLE.BIN/
 ~$*.xlsx
 ~$*.docx
 ~$*.pptx
+
+# HTMLを直す前の自動の控え（backup_manager.py）。GitHub には上げない（2026-12-11）
+archive/backup/
