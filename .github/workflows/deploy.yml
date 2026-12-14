@@ -45,7 +45,7 @@ jobs:
 
       - name: Internal Link Verification
         run: |
-          python -c "
+          python - <<'PY'
           import os, re
           from pathlib import Path
           base = Path('.')
@@ -53,7 +53,7 @@ jobs:
           broken = []
           for h in html_files:
               content = open(h, 'r', encoding='utf-8', errors='ignore').read()
-              links = re.findall(r'(?:href|src)=[\"\\\']([^\"\\\'#?]+)[\"\\\']', content)
+              links = re.findall(r"""(?:href|src)=["']([^"'#?]+)["']""", content)
               for l in links:
                   if not l.startswith(('http', '//', 'data:', 'mailto:', '#')):
                       target = (h.parent / l).resolve()
@@ -65,7 +65,7 @@ jobs:
                   print(f'  {src} -> {link}')
           else:
               print('All internal links verified successfully!')
-          "
+          PY
 
       - name: Commit and Push if changes exist
         run: |

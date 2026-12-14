@@ -3,7 +3,7 @@ import re
 import sys
 import urllib.request
 import time
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 # UTF-8 stdout configuration for Windows environment
 if hasattr(sys.stdout, 'reconfigure'):
@@ -14,6 +14,7 @@ if hasattr(sys.stdout, 'reconfigure'):
         pass
 
 # Settings
+JST = timezone(timedelta(hours=9))
 TEAM_URL = "https://baseball.yahoo.co.jp/npb/teams/12/"
 WEEKDAYS_JP = ['月', '火', '水', '木', '金', '土', '日']
 INDEX_PATH = os.path.join(os.path.dirname(__file__), "../official/index.html")
@@ -149,11 +150,11 @@ def fetch_hawks_standings():
         rows = re.findall(r'<tr class="bb-rankTable__row">(.*?)</tr>', html, re.DOTALL)
         standings = []
         for r in rows:
-            team = re.search(r'bb-rankTable__team[^>]*>(.*?)</a>', r)
+            team = re.search(r'bb-rankTable__team[^>]*>(.*?)</a>', r, re.DOTALL)
             if team:
-                t_name = team.group(1).strip()
+                t_name = re.sub(r'<.*?>', '', team.group(1)).strip()
                 if any(t in t_name for t in ['ソフトバンク', '西武', '日本ハム', 'オリックス', 'ロッテ', '楽天']):
-                    rank_m = re.search(r'bb-rankTable__data--rank">(\d+)', r)
+                    rank_m = re.search(r'bb-rankTable__data--rank">\s*(\d+|優勝)', r)
                     tds = re.findall(r'<td class="bb-rankTable__data[^"]*">(.*?)</td>', r, re.DOTALL)
                     clean_tds = [re.sub(r'<.*?>', '', c).strip() for c in tds]
                     magic_str = ""
@@ -165,7 +166,8 @@ def fetch_hawks_standings():
 
                     if rank_m and len(clean_tds) >= 8:
                         standings.append({
-                            'rank': int(rank_m.group(1)),
+                            'rank': 1 if rank_m.group(1) == '優勝' else int(rank_m.group(1)),
+                            'champion': rank_m.group(1) == '優勝',
                             'team': t_name,
                             'games': clean_tds[2],
                             'wins': clean_tds[3],
@@ -197,7 +199,7 @@ def fetch_hawks_standings():
             magic_str = hawks_data.get('magic', '')
 
             return {
-                'rank': f"{rank}位",
+                'rank': "優勝" if hawks_data['champion'] else f"{rank}位",
                 'record': record_str,
                 'gb': gb_str,
                 'magic': magic_str
@@ -205,12 +207,8 @@ def fetch_hawks_standings():
     except Exception as e:
         print(f"Failed to fetch standings: {e}")
         
-    return {
-        'rank': "1位",
-        'record': "63勝 35敗 1分",
-        'gb': "ゲーム差 7.5",
-        'magic': "M35"
-    }
+    # 取得できないときは古い成績を出さず、順位の欄ごと出さない
+    return None
 
 def update_schedule_all(all_results):
     """Update schedule.html and build_pages.py with ALL game results."""
@@ -280,9 +278,27 @@ def update_schedule_all(all_results):
                                 rf"\g<1>{res_text}\g<2>", 
                                 day_content
                             )
+                            if "class='game-time'" not in day_content:
+                                # CS・日本シリーズの枠は、球場と結果を書き足す
+                                new_day_content = re.sub(
+                                    r"<span class='game-venue'>.*?</span>",
+                                    lambda _: f"<span class='game-venue'>{game['venue']}</span><span class='game-time'>{res_text}</span>",
+                                    day_content
+                                )
                             if new_day_content != day_content:
                                 new_month_html = new_month_html.replace(match_cal.group(0), f"<div class='cal-day{day_attrs}'>{new_day_content}</div>")
                                 updated_count += 1
+                        elif t_month == month and not game.get('is_cancelled'):
+                            # 日程に枠がない試合（振替など）を追加
+                            kind = 'visitor' if game['is_visitor'] else 'home'
+                            code = get_team_code(game['opp_id'], game['opp_name'])
+                            new_cell = (
+                                f"<div class='cal-day {kind}-day'>{day_content}<div class='game-info {kind}-game'>"
+                                f"<span class='game-opponent'><img src='https://npb.jp/img/common/logo/2026/logo_{code}_s.gif' alt='{game['opp_name']}' class='team-logo-img'> {game['opp_name']}</span>"
+                                f"<span class='game-venue'>{game['venue']}</span><span class='game-time'>{res_text}</span></div></div>"
+                            )
+                            new_month_html = new_month_html.replace(match_cal.group(0), new_cell)
+                            updated_count += 1
                         break # Found the cell for this month block, move to next t_month
                         
                 sc_content = sc_content[:month_start_idx] + new_month_html + sc_content[month_end_idx:]
@@ -310,7 +326,6 @@ def update_top_page(latest, visitor):
 
         import re
         latest['month'] = latest['month']
-        visitor['month'] = visitor['month']
         
         venue_map = {
             '楽天モバイル': '楽天モバイルパーク宮城',
@@ -324,7 +339,29 @@ def update_top_page(latest, visitor):
             '東京ドーム': '東京ドーム'
         }
         latest['venue_full'] = venue_map.get(latest['venue'], latest['venue'])
-        visitor['venue_full'] = venue_map.get(visitor['venue'], visitor['venue'])
+        stats_html = ''
+        if standings:
+            badges = [('rank', standings['rank']), ('record', standings['record']), ('gb', standings['gb']), ('magic', standings.get('magic'))]
+            stats_html = '          <div class="result-card-footer-stats">\n' + ''.join(
+                f'            <span class="stat-badge stat-badge-{key}">{value}</span>\n' for key, value in badges if value
+            ) + '          </div>\n'
+
+        if visitor:
+            visitor['venue_full'] = venue_map.get(visitor['venue'], visitor['venue'])
+            visitor_html = f'''        <div class="visitor-result-mini" onclick="window.location.href='./schedule.html#month-{visitor['month']}'" style="cursor: pointer;">
+          <span class="visitor-label">NEXT VISITOR</span>
+          <span class="visitor-info-group">
+            <span class="visitor-date"><i class="far fa-calendar-alt"></i> {visitor["short_date"]}</span>
+            <span class="visitor-opponent">vs {visitor["opp_name"]}</span>
+          </span>
+          <a href="https://www.google.com/maps/search/?api=1&query={visitor['venue_full']}" target="_blank" rel="noopener" class="visitor-venue" onclick="event.stopPropagation()"><i class="fas fa-map-marker-alt"></i> {visitor["venue"]}</a>
+        </div>'''
+        else:
+            # 日程に次のビジター試合がない（シーズン終了後）
+            visitor_html = '''        <div class="visitor-result-mini" onclick="window.location.href='./schedule.html'" style="cursor: pointer;">
+          <span class="visitor-label">NEXT VISITOR</span>
+          <span class="visitor-opponent">今シーズンは終了しました</span>
+        </div>'''
         
         new_card_html = f'''        <div class="latest-result-card" style="position: relative;">
           <div class="result-card-header">
@@ -346,22 +383,9 @@ def update_top_page(latest, visitor):
               <span class="team-name-short">{latest["opp_name"]}</span>
             </div>
           </div>
-          <div class="result-card-footer-stats">
-            <span class="stat-badge stat-badge-rank">{standings['rank']}</span>
-            <span class="stat-badge stat-badge-record">{standings['record']}</span>
-            <span class="stat-badge stat-badge-gb">{standings['gb']}</span>
-            {f'<span class="stat-badge stat-badge-magic">{standings["magic"]}</span>' if standings.get('magic') else ''}
-          </div>
-        </div>
+{stats_html}        </div>
         <!-- Next Visitor Game Highlight -->
-        <div class="visitor-result-mini" onclick="window.location.href='./schedule.html#month-{visitor['month']}'" style="cursor: pointer;">
-          <span class="visitor-label">NEXT VISITOR</span>
-          <span class="visitor-info-group">
-            <span class="visitor-date"><i class="far fa-calendar-alt"></i> {visitor["short_date"]}</span>
-            <span class="visitor-opponent">vs {visitor["opp_name"]}</span>
-          </span>
-          <a href="https://www.google.com/maps/search/?api=1&query={visitor['venue_full']}" target="_blank" rel="noopener" class="visitor-venue" onclick="event.stopPropagation()"><i class="fas fa-map-marker-alt"></i> {visitor["venue"]}</a>
-        </div>'''
+{visitor_html}'''
         
         pattern = r'<!-- GAME_RESULT_START -->.*?<!-- GAME_RESULT_END -->'
         replacement = f'<!-- GAME_RESULT_START -->\n        {new_card_html}\n        <!-- GAME_RESULT_END -->'
@@ -401,28 +425,6 @@ def auto_deploy():
     except Exception as e:
         print(f"Auto-deploy notice (non-fatal): {e}")
 
-if __name__ == "__main__":
-    print("Starting full game result update...")
-    
-    # Fetch ALL months' results
-    all_results = fetch_all_results()
-    
-    if all_results:
-        # Update schedule with ALL results
-        update_schedule_all(all_results)
-        
-        # Update top page with latest result and NEXT visitor game from data.txt
-        finished_games = [g for g in all_results if not g.get('is_cancelled')]
-        if finished_games:
-            latest = finished_games[-1]
-            
-            # Extract latest finished game date to ensure NEXT VISITOR is strictly AFTER latest game
-            latest_date = None
-            if latest and latest.get('date_str'):
-                lm = re.search(r'(\d{4})\.(\d{2})\.(\d{2})', latest['date_str'])
-                if lm:
-                    latest_date = datetime(int(lm.group(1)), int(lm.group(2)), int(lm.group(3))).date()
-            
 def find_next_visitor_from_schedule():
     """Find next upcoming visitor game by directly parsing official/schedule.html as primary source."""
     if not os.path.exists(SCHEDULE_PATH):
@@ -458,6 +460,8 @@ def find_next_visitor_from_schedule():
                     # If game time is upcoming (not completed result)
                     if not any(sym in g_time for sym in ['○', '●', '△', '中止']):
                         dt = datetime(int(year_str), int(month_num), d_val)
+                        if dt.date() < datetime.now(JST).date():
+                            continue
                         dow = WEEKDAYS_JP[dt.weekday()]
                         return {
                             "short_date": f"{month_num}/{d_val} ({dow})",
@@ -486,18 +490,6 @@ if __name__ == "__main__":
             # Primary authority: parse schedule.html for NEXT VISITOR
             next_visitor = find_next_visitor_from_schedule()
             
-            if not next_visitor:
-                # Dynamic fallback with guaranteed correct weekday calculation
-                today_dt = datetime.now()
-                correct_dow = WEEKDAYS_JP[today_dt.weekday()]
-                next_visitor = {
-                    "short_date": f"{today_dt.month}/{today_dt.day} ({correct_dow})",
-                    "month": str(today_dt.month),
-                    "opp_name": "西武",
-                    "venue": "西武球場",
-                    "venue_full": "西武球場"
-                }
-                
             update_top_page(latest, next_visitor)
         
         # Auto deploy
