@@ -1,9 +1,10 @@
 name: Daily 0AM Auto-Update and Deploy Website
 
 on:
-  schedule:
-    # 毎日 日本時間 0:15 (UTC 15:15) に自動起動
-    - cron: '15 15 * * *'
+  # オフシーズンのため毎日の予約を停止中（2026-12-14）。来季の日程を入れたら、次の3行の # を外して再開する
+  # schedule:
+  #   # 毎日 日本時間 0:15 (UTC 15:15) に自動起動
+  #   - cron: '15 15 * * *'
   workflow_dispatch:
 
 concurrency:
